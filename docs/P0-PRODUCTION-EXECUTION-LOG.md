@@ -124,3 +124,45 @@ Migrasi additive berjaya digunakan pada Supabase production:
 - Belum ada pengesahan checksum payload secara automatik di pangkalan data; v1 menyimpan digest yang dihantar oleh proses capture.
 - Restore kekal di luar skop migrasi ini.
 - Tiada jadual atau data sedia ada diubah/dipadam.
+
+
+## 11. Capture Project Snapshot v1 RPC — 7 Disember 2026
+Migrasi additive berjaya digunakan pada Supabase production:
+
+`20261207100709 — create_capture_project_snapshot_v1_rpc`
+
+**RPC baharu:** `public.capture_project_snapshot_v1(p_project_id uuid) returns jsonb`
+
+**Aliran capture:**
+1. Memerlukan `auth.uid()`; panggilan tanpa identiti disekat.
+2. Sahkan projek wujud dan dimiliki pengguna yang sedang log masuk.
+3. Dalam satu SELECT, tangkap row projek, semua seksyen dan semua dokumen. Satu arahan ini menggunakan satu MVCC statement snapshot; penulisan berikutnya menggunakan payload JSONB yang telah ditangkap, bukan membaca semula sumber.
+4. Cipta header `building`, kemudian item project/section/document dengan source UUID, parent reference, ordinal dan payload JSONB.
+5. Kira SHA-256 bagi setiap payload melalui `extensions.digest`, kemudian bina manifest berversi dengan counts, item descriptors, captured_at dan kontrak `pg-jsonb-text-v1`.
+6. Kira checksum manifest, kemas kini header kepada `completed`, dan pulangkan snapshot_id, status, counts serta manifest_sha256.
+7. Sebarang exception membatalkan keseluruhan panggilan/transaksi; tiada header separa atau item separa patut kekal.
+
+**Keselamatan:**
+- Function ialah `SECURITY INVOKER`, bukan SECURITY DEFINER.
+- `search_path` dikunci kepada string kosong; objek dan fungsi extension dirujuk dengan schema penuh.
+- EXECUTE ditarik balik daripada `PUBLIC` dan `anon`, hanya diberi kepada `authenticated`.
+- RLS jadual snapshot kekal sebagai lapisan pemilikan; fungsi tidak menggunakan service_role atau bypass RLS.
+- Supabase catalog mengesahkan `prosecdef=false`, authenticated boleh execute, anon/public tidak boleh.
+
+**Ujian transaksi (semua di-ROLLBACK):**
+- Owner berjaya capture projek ujian: 1 project, 25 sections, 25 documents, 51 items.
+- Status pulangan: `completed`; snapshot_id, captured_at dan manifest_sha256 dijana.
+- Pengesahan checksum payload dan manifest lulus; tiada mismatch.
+- Counts dalam manifest sepadan dengan header.
+- Non-owner tidak dapat capture projek pemilik lain (P0002) dan melihat 0 snapshot pemilik tersebut.
+- Selepas semua ujian, kiraan produksi kekal 0 snapshot header dan 0 snapshot item; tiada snapshot sebenar pengguna dicipta.
+
+**Panggilan client (selepas integrasi UI):**
+`await supabase.rpc('capture_project_snapshot_v1', { p_project_id: projectId })`
+
+**Had/nota integrasi V23:**
+- RPC menangkap data yang sudah berada di database sahaja. Klien perlu flush/selesaikan sync queue sebelum memanggilnya; perubahan lokal yang belum disegerakkan tidak termasuk.
+- Kolum database `position` dikekalkan. V23 juga mempunyai susunan custom `ORD` dalam localStorage; susunan lokal itu sendiri bukan data database dan tidak termasuk dalam snapshot.
+- Capture RPC siap, tetapi belum dihubungkan kepada butang/UI V23 dan belum ada restore RPC.
+- Fungsi menggunakan `extensions.digest` kerana pgcrypto `digest` dipasang dalam schema `extensions` pada projek ini.
+- Amaran Auth sedia ada `auth_leaked_password_protection` kekal; migrasi ini tidak mengubah Auth.
