@@ -1,0 +1,61 @@
+# P0 — Production Execution Log
+**Tarikh:** 7 Disember 2026  
+**Sasaran:** Supabase production `penulisan` (`vzqofmpigybhabnvtyhp`)  
+**Keputusan:** Pengguna memilih untuk tidak mencipta Supabase Development Branch kerana kos; kerja P0 diteruskan pada produksi dengan perubahan additive sahaja.
+
+## 1. Baseline semasa
+Semakan terkini melalui Supabase:
+- Status projek: ACTIVE_HEALTHY
+- PostgreSQL: 17.12
+- Jadual awam: 7, semuanya RLS enabled
+- Anggaran baris: projects 15, documents 1,447, sections 307, trash_items 55, mcp_tokens 2, mcp_log 1,949, project_audit_records 0
+- Migration history sebelum perubahan: 8 migrasi
+
+Angka ini menggantikan kiraan audit awal yang telah berubah.
+
+## 2. Audit integriti baca-sahaja
+| Pemeriksaan | Bilangan |
+|---|---:|
+| Dokumen tanpa projek | 0 |
+| Pemilik dokumen tidak sama dengan pemilik projek | 0 |
+| Bahagian tanpa projek | 0 |
+| Pemilik bahagian tidak sama dengan pemilik projek | 0 |
+| Dokumen/section tidak sepadan dari segi projek atau pemilik | 0 |
+| Kiraan words tidak sepadan dengan kandungan | 0 |
+| Tajuk dokumen kosong | 0 |
+| Kandungan dokumen kosong | 0 |
+| Kumpulan kandungan dokumen pendua tepat dalam projek sama | 0 |
+| Kumpulan nama section pendua dalam projek sama | 0 |
+
+### Rekod tong sampah
+39 rekod trash jenis document dan 16 jenis project merujuk kepada rekod aktif yang sudah tiada. Ini berkemungkinan selaras dengan reka bentuk tombstone/trash kerana jadual menyimpan payload sendiri; ia **bukan bukti kerosakan data**. Payload belum diaudit secara mendalam, jadi rekod ini tidak dipadam atau diubah.
+
+## 3. Perubahan produksi yang telah dilaksanakan
+Linter Supabase mengenal pasti dua foreign key dalam `project_audit_records` tanpa index penutup. Jadual ini ketika diperiksa mempunyai 0 baris. Satu migrasi additive telah berjaya digunakan:
+
+`20261207092127 — p0_index_project_audit_record_foreign_keys`
+
+Index baharu:
+- `project_audit_records_project_id_idx` pada `project_audit_records(project_id)`
+- `project_audit_records_user_id_idx` pada `project_audit_records(user_id)`
+
+Pengesahan selepas migrasi:
+- Kedua-dua index wujud.
+- Migration history menunjukkan migrasi baharu.
+- Amaran unindexed foreign keys telah hilang.
+- Linter kini menandakan kedua-dua index sebagai unused kerana jadual audit masih kosong; ini maklumat penggunaan semasa, bukan kegagalan migrasi.
+- Amaran Auth `Leaked Password Protection Disabled` masih wujud dan belum diubah.
+
+## 4. Perkara yang belum dibuat
+- Tiada data manuskrip dipadam, ditulis semula atau dipindahkan.
+- Tiada perubahan pada jadual projects/documents/sections.
+- Tiada perubahan pada MCP Edge Function.
+- Tiada perubahan pada tetapan Auth.
+- Tiada deployment frontend.
+- Tiada snapshot/backup baru dijana melalui aplikasi; backup sedia ada pengguna tidak disahkan secara bebas dalam sesi ini.
+
+## 5. Langkah seterusnya
+1. Selesaikan audit payload tong sampah dan semak struktur restore V23.
+2. Jalankan ujian negatif RLS terhadap hubungan pemilik projek/dokumen/section.
+3. Semak strategi snapshot/manifest sebelum mencipta jadual baharu.
+4. Teruskan perubahan produksi secara additive, satu migrasi pada satu masa, dengan pengesahan selepas setiap migrasi.
