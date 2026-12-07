@@ -114,3 +114,14 @@ Before snapshots are treated as verified backups, harden the state transition so
 The Supabase migration API supplied version/name records, while the GitHub target branch currently contains only two SQL migration files. Nine applied migration records have no matching SQL file in the target branch migration directory. See `P1-MIGRATION-RECONCILIATION-REGISTER.md`.
 
 The baseline does not claim that the current application build, MCP Edge Function or snapshot restore workflow has passed end-to-end testing.
+
+
+## 9. Expanded migration-source search
+
+A subsequent source hunt inspected all four repository branches and their complete Git trees, repository commit history, exact migration-name searches, the three available V23 ZIP archives, and relevant Project Library search results.
+
+Only the two snapshot migration SQL files are present in repository trees. The uploaded V23 archives contain frontend assets/configuration only. A Library file named `supabase-schema.sql` was excluded because its contents identify a separate STORYVAULT schema, not Penulisan.
+
+The P0 execution log documents the applied 20261207092127 index migration and names its two resulting indexes, but does not preserve the original SQL. The other eight missing migrations likewise have no original SQL source in the inspected locations.
+
+The nine migrations remain **APPLIED / ORIGINAL SQL UNRECOVERED**. This conclusion is limited to the sources accessible during this audit; a developer workstation, old repository, CLI working directory, or trusted backup may still contain originals.
