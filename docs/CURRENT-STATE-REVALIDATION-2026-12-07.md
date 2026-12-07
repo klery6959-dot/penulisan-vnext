@@ -83,4 +83,20 @@ The schema and capture RPC are deployed. The UI is in the main branch. User conf
 
 ## 6. Release safety
 
-This document records read-only evidence and does not itself authorize a production mutation.\n\n**Decision update — 7 December 2026:** the user explicitly chose not to use a Supabase Development Branch. VNext database/schema changes are to be applied directly to the existing production project. No paid development branch or separate development database is required. The earlier hourly cost quote and prior decision not to incur that cost are historical context only and are superseded by this delivery approach.\n\nDirect production work must use a fresh baseline before each task, exact migration/code review, one change at a time, preconditions, immediate post-change verification, rollback or forward-recovery notes, and explicit approval for destructive/data-transforming/security-sensitive operations. Use rollback-contained probes and synthetic or explicitly designated test data; do not leave test records or credentials in production.
+This document records read-only evidence and does not itself authorize a production mutation.
+
+**Decision update — 7 December 2026:** the user explicitly chose not to use a Supabase Development Branch. VNext database/schema changes are to be applied directly to the existing production project. No paid development branch or separate development database is required. The earlier hourly cost quote and prior decision not to incur that cost are historical context only and are superseded by this delivery approach.
+
+Direct production work must use a fresh baseline before each task, exact migration/code review, one change at a time, preconditions, immediate post-change verification, rollback or forward-recovery notes, and explicit approval for destructive/data-transforming/security-sensitive operations. Use rollback-contained probes and synthetic or explicitly designated test data; do not leave test records or credentials in production.
+
+
+## 7. Netlify contributor verification
+
+Site: `assenik` (`f80f3998-03a6-4d58-9096-95c20601248b`)  
+Team: `offcialgun’s team` — Free plan; one team member; current connected account role reported as Owner.
+
+The Deploy Preview for PR #2 (deploy `6b16a4c67a4149d614a8f35c`, branch `vnext/p1-design-baseline`, committer `klery6959-dot`) was blocked with: `Build blocked: Unrecognized Git contributor. This plan allows only verified account members to push to private repos.` The deploy metadata marks this as a strict contributor-verification failure, not an application build/test failure.
+
+Netlify's documented resolution is to associate the Git committer with a Netlify team account: match the author to an existing team member if their Git provider account is connected, or approve/add the committer as a Git Contributor if the current plan exposes that option. Team-wide auto-approval for non-team-member deploy requests is another documented setting, but availability and billing depend on plan. Do not assume a project-level Untrusted Deploys setting fixes this private-repository Deploy Request Policy.
+
+No Netlify team setting was changed during this revalidation.
