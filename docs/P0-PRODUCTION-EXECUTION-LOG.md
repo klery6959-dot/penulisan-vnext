@@ -94,3 +94,33 @@ Dokumen reka bentuk berasingan telah disimpan: `P0 — RLS Write Test & Project 
 PostgreSQL `pgcrypto` 1.3 disahkan tersedia. Cadangan checksum menggunakan SHA-256 ke atas representasi JSONB yang dilabel `pg-jsonb-text-v1`. Capture perlu satu transaksi REPEATABLE READ, lengkapkan manifest dan semak checksum sebelum status completed. RLS perlu memisahkan akses header/item, item tidak boleh diubah selepas completed, dan restore ialah proses berasingan yang bermula dengan preview.
 
 **Status:** reka bentuk sahaja. Tiada jadual snapshot, RPC, policy atau fungsi baharu dicipta dalam langkah ini.
+
+
+## 10. Migrasi Project Snapshot v1 — 7 Disember 2026
+Migrasi additive berjaya digunakan pada Supabase production:
+
+`20261207094953 — create_project_snapshots_v1`
+
+**Objek baharu:**
+- `public.project_snapshots`: header, pemilik, rujukan projek sumber tanpa FK ke jadual projects, format/schema version, status, manifest, SHA-256, kiraan item dan cap masa.
+- `public.project_snapshot_items`: payload JSONB per item untuk project/section/document, source UUID, parent UUID, ordinal dan SHA-256.
+- 3 index tambahan untuk senarai snapshot mengikut pemilik/sumber dan capaian item.
+- 6 polisi RLS: header SELECT/INSERT/UPDATE/DELETE milik sendiri; item SELECT/INSERT milik sendiri ketika parent masih building.
+- Trigger `project_snapshots_guard_update` melindungi medan identiti dan menolak perubahan selepas status bukan building.
+- FK komposit item ke (snapshot_id,user_id) dengan ON DELETE CASCADE; source_project_id sengaja tiada FK supaya snapshot kekal selepas projek asal dipadam.
+
+**Pengesahan selepas migrasi:**
+- Kedua-dua jadual wujud dan RLS enabled.
+- Polisi RLS, constraints, indexes dan trigger disahkan melalui katalog PostgreSQL.
+- Ujian transaksi owner berjaya INSERT header + item dan menukar header kepada completed.
+- Bukan pemilik mendapat 0 rekod dan INSERT silang pemilik ditolak.
+- UPDATE item dan header completed tidak berjaya melalui authenticated; trigger juga menolak UPDATE completed melalui service_role.
+- Semua ujian menggunakan transaksi ROLLBACK; tiada rekod ujian kekal.
+- Supabase issue scan selesai; amaran sedia ada `auth_leaked_password_protection` (Leaked Password Protection Disabled) masih dilaporkan dan tidak disentuh.
+
+**Had skop / perkara belum dibuat:**
+- Tiada capture RPC atau restore RPC dicipta.
+- Belum ada snapshot sebenar diambil daripada mana-mana projek.
+- Belum ada pengesahan checksum payload secara automatik di pangkalan data; v1 menyimpan digest yang dihantar oleh proses capture.
+- Restore kekal di luar skop migrasi ini.
+- Tiada jadual atau data sedia ada diubah/dipadam.
