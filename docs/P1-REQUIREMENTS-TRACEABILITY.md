@@ -47,7 +47,7 @@ This matrix connects the earlier improvement review to VNext subsystems and test
 - Accepted for design review: included in this matrix.
 - Proposed: no schema or behaviour change is implied.
 - Approved: only after explicit author approval of the relevant task/specification.
-- Implemented: code/schema exists in the development environment.
+- Implemented: code/schema has been applied to the approved target environment and passed the defined verification checks.
 - Verified: acceptance tests pass and evidence is recorded.
 - Released: explicit production release approval has been granted.
 
