@@ -69,17 +69,18 @@ Edge Function `mcp` aktif pada version 6 dengan `verify_jwt=false`. Ia menggunak
 
 Security advisor melaporkan satu amaran: **Leaked Password Protection Disabled**. Ini ialah tetapan Auth, bukan migrasi jadual. Ia perlu dinilai dan diaktifkan melalui tetapan Auth yang sesuai selepas semakan impak dan ujian log masuk.
 
-## 7. Keputusan P0
+## 7. Keputusan P0 dan keputusan susulan
 
 1. Spesifikasi teknikal disimpan dalam projek Penulisan dan folder `docs/` pada branch VNext.
 2. Branch GitHub `vnext/p0-preparation-safety` diwujudkan daripada `main`.
-3. Tiada Supabase development branch wujud pada masa audit.
-4. Kos branch pembangunan yang dipetik: **USD 0.01344 sejam** (anggaran sekitar USD 9.81 bagi 30 hari jika berjalan berterusan). Penciptaan branch menunggu persetujuan kos.
-5. Tiada kod V23, database produksi, Edge Function produksi atau deployment produksi diubah.
+3. Pada tarikh audit, tiada Supabase Development Branch wujud.
+4. Kos branch pembangunan yang dipetik ketika audit ialah **USD 0.01344 sejam** (anggaran sekitar USD 9.81 bagi 30 hari jika berjalan berterusan). Ini ialah rekod sejarah, bukan kos yang perlu diluluskan.
+5. **Keputusan pengguna pada 7 Disember 2026:** Supabase Development Branch tidak akan digunakan. Perubahan VNext yang diluluskan akan dibuat terus pada database produksi utama melalui protokol kawalan perubahan produksi. Dokumen lama yang mewajibkan branch pembangunan dianggap digantikan oleh keputusan ini.
+6. Tiada kod V23, database produksi, Edge Function produksi atau deployment produksi diubah dalam audit awal ini.
 
 ## 8. Langkah seterusnya
 
-- Dapatkan persetujuan kos Supabase development branch atau pilih persekitaran ujian lain.
+- Ikuti protokol perubahan terus ke produksi: baseline terkini, semakan migrasi, preflight, satu perubahan pada satu masa, pengesahan selepas perubahan, dan rollback/forward-recovery.
 - Lengkapkan semakan mendalam terhadap semua fungsi MCP dan kontrak data.
 - Wujudkan baseline tests untuk import/export, autosave, conflict handling, restore dan RLS ownership.
 - Pindahkan pembangunan dan migrasi ke persekitaran ujian berasingan sebelum sebarang cutover.
