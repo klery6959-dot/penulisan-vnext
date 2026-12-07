@@ -1,7 +1,7 @@
 # P0 — Production Execution Log
 **Tarikh:** 7 Disember 2026  
 **Sasaran:** Supabase production `penulisan` (`vzqofmpigybhabnvtyhp`)  
-**Keputusan:** Pengguna memilih untuk tidak mencipta Supabase Development Branch kerana kos; kerja P0 diteruskan pada produksi dengan perubahan additive sahaja.
+**Keputusan ketika P0:** Pengguna memilih untuk tidak mencipta Supabase Development Branch kerana kos; kerja P0 diteruskan pada produksi dengan perubahan additive sahaja. **Keputusan susulan pada 7 Disember 2026:** pengguna menetapkan bahawa branch pembangunan tidak akan digunakan dan perubahan VNext yang diluluskan akan terus disasarkan ke database produksi utama, dengan kawalan perubahan produksi yang diperketat.
 
 ## 1. Baseline semasa
 Semakan terkini melalui Supabase:
