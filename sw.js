@@ -2,7 +2,7 @@
 // dan fail app dikemas kini di belakang tabir bila ada internet.
 // Butang Segarkan dalam app memaksa semakan versi baharu serta-merta.
 const VERSION = "penulisan-v23-snapshot1";
-const FILES = ["./", "./index.html", "./manifest.json", "./fx.js", "./icons/icon-192.png", "./icons/icon-512.png", "./icons/icon-maskable-512.png"];
+const FILES = ["./", "./index.html", "./manifest.json", "./fx.js", "./icon-192.png", "./icon-512.png", "./icon-maskable-512.png"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));
