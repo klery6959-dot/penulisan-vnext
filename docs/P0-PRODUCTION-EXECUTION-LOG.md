@@ -59,3 +59,12 @@ Pengesahan selepas migrasi:
 2. Jalankan ujian negatif RLS terhadap hubungan pemilik projek/dokumen/section.
 3. Semak strategi snapshot/manifest sebelum mencipta jadual baharu.
 4. Teruskan perubahan produksi secara additive, satu migrasi pada satu masa, dengan pengesahan selepas setiap migrasi.
+
+
+## 6. Ujian RLS negatif dan pemilik
+Ujian dilakukan dalam transaksi read-only yang di-ROLLBACK selepas selesai.
+- Identiti rawak yang bukan pemilik: 0 baris kelihatan pada projects, documents, sections dan project_audit_records.
+- Identiti pemilik sebenar: 15 projek, 1,448 dokumen, 307 sections dan 0 project_audit_records kelihatan.
+- Ini mengesahkan pengasingan SELECT asas bagi pemilik dan identiti bukan pemilik. Ujian INSERT/UPDATE/DELETE rentas pemilik belum dijalankan.
+
+Kiraan dokumen berubah daripada 1,447 kepada 1,448 antara dua pemeriksaan. Angka perlu disahkan semula pada setiap audit; perubahan itu tidak dianggap sebagai kehilangan data.
