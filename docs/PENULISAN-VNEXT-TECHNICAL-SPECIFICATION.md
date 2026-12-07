@@ -1,5 +1,5 @@
-# PENULISAN VNEXT
-## SPESIFIKASI TEKNIKAL LENGKAP
+# PENULISAN VNEXT — SPESIFIKASI TEKNIKAL LENGKAP
+**Dokumen:** Technical Product & System Specification  
 **Dokumen:** Technical Product & System Specification  
 **Versi:** 1.0  
 **Status:** BASELINE / PROPOSED — P0 Preparation & Safety Foundation  
