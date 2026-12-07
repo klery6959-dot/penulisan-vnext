@@ -68,3 +68,12 @@ Ujian dilakukan dalam transaksi read-only yang di-ROLLBACK selepas selesai.
 - Ini mengesahkan pengasingan SELECT asas bagi pemilik dan identiti bukan pemilik. Ujian INSERT/UPDATE/DELETE rentas pemilik belum dijalankan.
 
 Kiraan dokumen berubah daripada 1,447 kepada 1,448 antara dua pemeriksaan. Angka perlu disahkan semula pada setiap audit; perubahan itu tidak dianggap sebagai kehilangan data.
+
+
+## 7. Pengesahan struktur payload tong sampah
+Semakan kod V23 mengesahkan format restore menggunakan `payload.document` bagi rekod document, dan `payload.project` bersama `payload.documents` bagi rekod project. Semakan produksi mengesahkan:
+- 39/39 rekod document mempunyai objek `payload.document` dan kandungan dokumen.
+- 16/16 rekod project mempunyai objek `payload.project` dan array `payload.documents`.
+- Semua 55 rekod mempunyai medan wajib yang diperiksa (ID/projek/tajuk/kandungan untuk dokumen; ID/nama/array dokumen untuk projek).
+
+Kesimpulan: rujukan aktif yang tiada adalah normal bagi rekod dalam tong sampah. Tiada item tong sampah diubah atau dipadam. Ujian pemulihan sebenar belum dijalankan kerana ia akan menulis data produksi.
