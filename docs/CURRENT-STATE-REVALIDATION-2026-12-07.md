@@ -89,7 +89,6 @@ This document records read-only evidence and does not itself authorize a product
 
 Direct production work must use a fresh baseline before each task, exact migration/code review, one change at a time, preconditions, immediate post-change verification, rollback or forward-recovery notes, and explicit approval for destructive/data-transforming/security-sensitive operations. Use rollback-contained probes and synthetic or explicitly designated test data; do not leave test records or credentials in production.
 
-
 ## 7. Netlify contributor verification
 
 Site: `assenik` (`f80f3998-03a6-4d58-9096-95c20601248b`)  
@@ -100,3 +99,11 @@ The Deploy Preview for PR #2 (deploy `6b16a4c67a4149d614a8f35c`, branch `vnext/p
 Netlify's documented resolution is to associate the Git committer with a Netlify team account: match the author to an existing team member if their Git provider account is connected, or approve/add the committer as a Git Contributor if the current plan exposes that option. Team-wide auto-approval for non-team-member deploy requests is another documented setting, but availability and billing depend on plan. Do not assume a project-level Untrusted Deploys setting fixes this private-repository Deploy Request Policy.
 
 No Netlify team setting was changed during this revalidation.
+
+## 8. GitHub account connection recheck — 7 December 2026
+
+A fresh read of the authenticated Netlify user now reports `connected_accounts.github = klery6959-dot`. The authenticated GitHub connector also reports login `klery6959-dot` and GitHub user ID `343621406`. The Netlify user remains the Owner of `offcialgun’s team`.
+
+The latest observed failed Deploy Preview attempts were created at 12:33 UTC and still show the previous strict contributor-verification error. Their existing `error` states do not establish whether a deployment triggered after the account-link change will pass. The branch head at the time of this recheck is commit `4c84e33dd1f8283e39e5c7e1300ef8771cef8c04`.
+
+**Next verification:** a new commit pushed after the GitHub account connection must trigger a fresh Deploy Preview. Confirm that the new deploy is accepted and reaches `building` or `ready`; if it still fails with contributor verification, escalate to Netlify Support with the team ID, site ID, deploy ID, and connected-account evidence. No production deploy or merge to `main` is authorized by this check.
