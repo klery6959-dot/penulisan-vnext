@@ -94,8 +94,9 @@ Constraints: issue records belong to one audit and owner; repairs use separate e
 
 ## 4. Migration order
 
-1. Establish isolated Supabase development environment and schema baseline.
-2. Add operation_idempotency and background_jobs/job_items.
+1. Re-read the production schema, migration history, RLS, dependencies, row counts, and application compatibility; record a dated production baseline.
+2. Prepare and review each migration against the live production schema. Use static validation and rollback-contained SQL probes; no development branch/database is required.
+3. Add operation_idempotency and background_jobs/job_items to production only after explicit task authorization and preflight checks.
 3. Add document_revisions and revision triggers/service functions.
 4. Add integrity_audits/issues and read-only audit RPC.
 5. Add migration_runs/items and resumable import workflow.
@@ -104,7 +105,7 @@ Constraints: issue records belong to one audit and owner; repairs use separate e
 8. Add project_states and ai_tasks.
 9. Add MCP API v1 and UI after database contracts stabilize.
 
-Each step must be additive, migration-versioned, testable, and have rollback notes. Do not run a migration on production merely because it passed a static review.
+Each step must be additive where possible, migration-versioned, preflighted, testable, and have rollback or forward-recovery notes. Production is the target environment: apply one approved migration at a time, verify immediately, and stop on any unexpected result. Static review alone is never sufficient authorization.
 
 ## 5. Snapshot and restore constraints
 
