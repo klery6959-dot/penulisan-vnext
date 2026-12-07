@@ -1,7 +1,7 @@
 # PENULISAN VNEXT — TECHNICAL SPECIFICATION v1.1
 
 **Document type:** Product Requirements + System Architecture  
-**Version:** 1.1  
+**Version:** 1.2  
 **Status:** PROPOSED BASELINE — author review required before implementation approval  
 **Date:** 7 December 2026  
 **Repository:** klery6959-dot/penulisan-vnext  
@@ -12,7 +12,7 @@
 
 Penulisan VNext is a reliability-focused evolution of V23. Its purpose is not merely to add UI features. It must protect manuscript data, make large operations resumable, provide trustworthy recovery, improve AI context continuity, and expose a stable MCP contract so an AI agent can operate the writing library without fragile manual sequences.
 
-V23 remains the behavioural and data-compatibility reference until the replacement passes acceptance tests. The existing production database is not a development sandbox. New schema and application work must be isolated from production until an explicit release gate.
+V23 remains the behavioural and data-compatibility reference until the replacement passes acceptance tests. By explicit project decision dated 7 December 2026, the existing Supabase production project is the sole target database for VNext schema and backend changes. No Supabase Development Branch or separate paid development database is required. Production changes must follow the production-change control protocol in Section 14.
 
 ## 2. Product outcomes
 
@@ -60,7 +60,7 @@ V23 remains the behavioural and data-compatibility reference until the replaceme
 ### 4.2 Out of scope for initial delivery
 
 - A destructive rewrite of V23 without feature parity and migration proof.
-- Direct production cutover while development tests are incomplete.
+- Destructive production cutover without completed acceptance checks and explicit approval.
 - Autonomous AI approval of canon changes.
 - Real-time multi-user collaboration before conflict semantics are designed.
 - Payments, social features, or unrelated product functionality.
@@ -244,13 +244,13 @@ Preserve and test:
 
 Migration sequence:
 A. discovery and requirements baseline;  
-B. isolated development environment and sanitized test fixtures;  
-C. core protection: snapshot verification, integrity auditor, revisions;  
-D. jobs and idempotent migration/import;  
-E. MCP vNext contract and security;  
-F. UI modules and agent workflow;  
-G. acceptance tests and recovery drills;  
-H. explicit cutover approval, final backup, rehearsal, verification, staged deployment, rollback window.
+B. re-read production schema, migration history, row counts, policies, dependencies, and current application compatibility before each production change;  
+C. prepare and review one version-controlled migration at a time, with explicit preconditions, expected effects, lock/runtime assessment, and rollback or forward-recovery notes;  
+D. run static checks and safe SQL validation first; use transaction-wrapped rollback probes where supported, without leaving test data in production;  
+E. apply one approved additive production migration at a time, then verify catalog state, RLS, constraints, indexes, RPC behaviour, and application compatibility;  
+F. implement and test MCP/UI changes against the live production contract without exposing secrets or using production manuscript content as test fixtures;  
+G. complete acceptance checks and recovery drills using explicitly designated test records/projects and reversible or rollback-contained probes;  
+H. obtain explicit approval for any destructive, data-transforming, user-visible, or release/cutover operation; maintain a verified backup and rollback/forward-recovery window.
 
 ## 12. Acceptance criteria
 
@@ -290,11 +290,13 @@ Still unverified or not implemented:
 
 ## 14. Safety and release gates
 
-- Do not modify V23 production application or production database while the design baseline is being completed.
-- New database schema starts in an isolated development branch/project.
-- If the isolated Supabase branch has a non-zero cost, present the exact recurring cost and obtain explicit approval before creation.
-- Every migration is additive where possible, version-controlled, tested, and accompanied by rollback notes.
-- Never use production manuscript content as a test fixture unless it is explicitly approved and appropriately protected.
-- No production deploy or cutover without explicit author approval.
+- Do not make production changes merely because a design document exists; implementation tasks require an explicit scoped task authorization.
+- Supabase Development Branch is not part of the required architecture or delivery plan. Apply approved database changes directly to the existing production project.
+- Before each production change: capture a fresh baseline; inspect dependencies and active clients; review exact SQL/code; classify risk; define preconditions, expected effects, verification queries, and rollback or forward-recovery steps.
+- Prefer additive, backward-compatible migrations. Apply one migration at a time and verify immediately before proceeding.
+- Use transaction-wrapped probes that end in ROLLBACK when technically appropriate. Never leave synthetic test rows or test credentials in production.
+- Do not use real manuscript text as test fixtures. Use structural metadata, empty/dedicated user-approved test projects, synthetic content, or rollback-contained probes.
+- Destructive changes, bulk data transformations, auth/security setting changes, token revocations, and production cutover require a separate explicit author approval immediately before execution.
+- Keep verified backups and a recovery path appropriate to the change. If rollback is unsafe, document a forward-repair plan before applying the migration.
 
 **Status:** PROPOSED BASELINE. Requirements are captured; implementation approval is a separate decision.
