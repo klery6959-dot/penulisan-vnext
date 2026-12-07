@@ -242,12 +242,12 @@ Fasa H — Cutover: hanya selepas kelulusan eksplisit; backup akhir, migration r
 | GitHub repository baseline | DONE — main branch found |
 | VNext Git branch | DONE — vnext/p0-preparation-safety |
 | Penulisan project for specification | DONE |
-| Technical specification storage | IN PROGRESS until write verification |
+| Technical specification storage | DONE — verified in Penulisan and GitHub branch |
 | Supabase production schema audit | DONE — read-only |
 | Supabase migration inventory | DONE — read-only |
 | Supabase issues scan | DONE — one warning: leaked password protection disabled |
 | Isolated Supabase development branch | BLOCKED — quoted hourly cost requires user approval |
-| V23 code deep audit | NOT STARTED |
+| V23 code deep audit | IN PROGRESS — initial static/read-only scan complete; deeper tests pending |
 | Database schema changes | NOT STARTED |
 | MCP implementation | NOT STARTED |
 | VNext UI implementation | NOT STARTED |
