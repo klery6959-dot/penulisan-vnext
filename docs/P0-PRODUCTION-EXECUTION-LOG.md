@@ -77,3 +77,20 @@ Semakan kod V23 mengesahkan format restore menggunakan `payload.document` bagi r
 - Semua 55 rekod mempunyai medan wajib yang diperiksa (ID/projek/tajuk/kandungan untuk dokumen; ID/nama/array dokumen untuk projek).
 
 Kesimpulan: rujukan aktif yang tiada adalah normal bagi rekod dalam tong sampah. Tiada item tong sampah diubah atau dipadam. Ujian pemulihan sebenar belum dijalankan kerana ia akan menulis data produksi.
+
+
+## 8. Ujian RLS write — 7 Disember 2026
+Semua ujian dijalankan di dalam transaksi dan diakhiri dengan ROLLBACK; tiada test row kekal.
+
+**Identiti pemilik:** INSERT project, section dan document dibenarkan; UPDATE document dibenarkan (1 row); DELETE document, section dan project dibenarkan (1 row setiap satu).
+
+**Identiti bukan pemilik:** UPDATE projek pemilik lain ditapis RLS (0 row); DELETE dokumen pemilik lain ditapis RLS (0 row); INSERT projek dengan user_id dipalsukan ditolak RLS (SQLSTATE 42501); INSERT dokumen ke projek pemilik lain ditolak trigger `documents_before_write()` (SQLSTATE P0001: project_id bukan milik pengguna ini).
+
+Kesimpulan terhad kepada kes yang diuji pada projects, sections dan documents. Tiada policy atau trigger produksi diubah. Audit write bagi project_audit_records, trash_items, semua laluan section rentas pemilik dan MCP masih belum lengkap.
+
+## 9. Reka bentuk Project Snapshot v1
+Dokumen reka bentuk berasingan telah disimpan: `P0 — RLS Write Test & Project Snapshot Design`. Cadangan menggunakan dua jadual baharu `project_snapshots` (header/manifest/status) dan `project_snapshot_items` (payload setiap project/section/document bersama SHA-256). Snapshot menyimpan source UUID dan urutan, tidak bergantung pada FK ke rekod aktif, dan menggunakan manifest berversi serta checksum.
+
+PostgreSQL `pgcrypto` 1.3 disahkan tersedia. Cadangan checksum menggunakan SHA-256 ke atas representasi JSONB yang dilabel `pg-jsonb-text-v1`. Capture perlu satu transaksi REPEATABLE READ, lengkapkan manifest dan semak checksum sebelum status completed. RLS perlu memisahkan akses header/item, item tidak boleh diubah selepas completed, dan restore ialah proses berasingan yang bermula dengan preview.
+
+**Status:** reka bentuk sahaja. Tiada jadual snapshot, RPC, policy atau fungsi baharu dicipta dalam langkah ini.
