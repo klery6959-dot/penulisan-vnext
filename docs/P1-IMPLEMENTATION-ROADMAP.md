@@ -14,16 +14,18 @@
 
 Exit: requirements traceability, MCP contract, data model, test plan, and implementation sequence are documented.
 
-## Phase 1 — Isolated development foundation
+## Phase 1 — Production change-control foundation
 
-- Obtain approval for the quoted Supabase development branch cost or choose an explicitly approved no-cost isolated test database.
-- Create development branch/database.
-- Verify migration history and schema parity.
-- Add sanitized fixtures and test identities.
-- Configure GitHub Actions for lint, static checks, migration checks, and tests.
-- Create secrets only in managed environment settings; never commit credentials.
+- Supabase Development Branch and separate paid development database are not required; the existing production project is the approved database target.
+- Re-read migration history, schema, RLS, policies, triggers, RPCs, indexes, row counts, and application dependencies before each change.
+- Establish a dated baseline and a migration inventory in GitHub.
+- Require one reviewed, version-controlled migration per task, with preconditions, expected effects, lock/runtime assessment, verification queries, and rollback or forward-recovery notes.
+- Run static checks and safe transaction-wrapped probes that end in ROLLBACK where appropriate; do not leave test records or credentials behind.
+- Use synthetic data or explicitly designated test records/projects; do not use private manuscript content as test fixtures.
+- Configure CI for lint, static checks, SQL parsing/migration review, and automated tests where supported.
+- Store secrets only in managed environment settings; never commit credentials.
 
-Exit: repeatable development environment and CI checks; production untouched.
+Exit: production baseline recorded, first migration package reviewed, and the production verification/recovery checklist ready.
 
 ## Phase 2 — MCP security and contract
 
@@ -89,11 +91,11 @@ Exit: user explicitly approves cutover after all acceptance gates pass.
 
 ## Current blockers
 
-1. No isolated Supabase development branch has been created. The previous quote was USD 0.01344/hour (about USD 9.81 for 30 continuous days); user previously declined this recurring cost. Do not create without renewed explicit cost approval.
+1. Supabase Development Branch is explicitly not required; approved VNext database changes target the existing production project under the production-change control protocol.
 2. Current MCP security defects are documented but not fixed.
 3. Snapshot create UI has not yet been confirmed by a real snapshot record; production snapshot tables currently contain zero rows.
 4. Restore, revision history, migration jobs, and AI context are not implemented.
-5. Existing production Edge Function is version 6; a development replacement must be tested before deployment.
+5. Existing production Edge Function is version 6; MCP changes require source review, compatibility checks, scoped authorization, and a verified recovery path before deployment.
 
 ## Task handoff format
 
