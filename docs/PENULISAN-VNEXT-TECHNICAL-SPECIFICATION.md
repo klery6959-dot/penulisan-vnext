@@ -14,7 +14,7 @@
 
 Penulisan VNext ialah evolusi aplikasi Story Projek yang menumpukan keselamatan manuskrip, integriti data, operasi berskala besar, kebolehkesanan perubahan dan aliran kerja penulisan yang lebih kukuh. VNext tidak boleh menganggap V23 sebagai kod yang boleh dibuang begitu sahaja: tingkah laku sedia ada, struktur data, MCP, eksport/import, autosave dan penggunaan mudah alih mesti diaudit serta dipelihara semasa migrasi.
 
-Pelaksanaan dibuat secara berperingkat. V23 dan pangkalan data produksi kekal sebagai sistem rujukan sehingga pengganti diuji dan diluluskan. Semua perubahan skema baharu bermula pada persekitaran pembangunan berasingan, disertakan migrasi boleh ulang, ujian dan pelan rollback.
+Pelaksanaan dibuat secara berperingkat. V23 dan pangkalan data produksi kekal sebagai sistem rujukan sehingga pengganti diuji dan diluluskan. Keputusan pengguna pada 7 Disember 2026 menetapkan database produksi utama sebagai sasaran terus bagi perubahan skema VNext; Supabase Development Branch atau database pembangunan berasingan tidak diperlukan. Setiap perubahan mesti disertakan migrasi berversi, preflight, ujian selamat, pengesahan selepas perubahan dan pelan rollback/forward-recovery.
 
 ## 2. Matlamat Produk
 
@@ -200,7 +200,7 @@ UI mesti menunjukkan perbezaan antara saved, saving, offline, conflict dan faile
 ## 10. Strategi Migrasi V23 → VNext
 
 Fasa A — Discovery: audit kod, semua fungsi V23, jadual, RLS, RPC/Edge Functions, MCP tools, local storage dan format backup.  
-Fasa B — Isolated baseline: branch Git, Supabase development branch/project dan salinan data ujian yang disanitasi.  
+Fasa B — Production baseline: semak semula schema, migration history, RLS, dependency, row counts dan aplikasi yang sedang aktif; sediakan baseline bertarikh serta data sintetik/ujian yang tidak mendedahkan manuskrip.  
 Fasa C — Core protection: snapshot, manifest, checksum, integrity auditor dan revision model.  
 Fasa D — Migration engine: import preview, idempotency, job checkpoints dan verification.  
 Fasa E — MCP/API: kontrak v1, structured responses dan tests.  
@@ -229,7 +229,7 @@ Fasa H — Cutover: hanya selepas kelulusan eksplisit; backup akhir, migration r
 - Rekod baseline Git repository dan branch.
 - Simpan spesifikasi teknikal dalam Penulisan dan repository.
 - Audit read-only skema, migration history, RLS dan status Supabase.
-- Sediakan development branch/database yang terasing.
+- Sediakan baseline test plan dan migration inventory.
 - Sediakan baseline test plan dan migration inventory.
 - Tiada deployment produksi dalam P0.
 - Tiada perubahan skema produksi dalam P0.
@@ -246,7 +246,7 @@ Fasa H — Cutover: hanya selepas kelulusan eksplisit; backup akhir, migration r
 | Supabase production schema audit | DONE — read-only |
 | Supabase migration inventory | DONE — read-only |
 | Supabase issues scan | DONE — one warning: leaked password protection disabled |
-| Isolated Supabase development branch | BLOCKED — quoted hourly cost requires user approval |
+| Supabase Development Branch | NOT REQUIRED — user selected direct production changes on 7 Dec 2026 |
 | V23 code deep audit | IN PROGRESS — initial static/read-only scan complete; deeper tests pending |
 | Database schema changes | NOT STARTED |
 | MCP implementation | NOT STARTED |
@@ -257,4 +257,4 @@ Fasa H — Cutover: hanya selepas kelulusan eksplisit; backup akhir, migration r
 
 Risiko utama ialah perubahan serentak terhadap manuskrip, operasi import yang terputus, perbezaan skema antara V23 dan VNext, polisi RLS yang tidak lengkap, serta kos persekitaran pembangunan. Mitigasi: snapshot, idempotency, optimistic locking, migration rehearsal, audit RLS dan approval gates.
 
-**Keputusan P0:** spesifikasi ini ialah baseline reka bentuk. Pelaksanaan seterusnya mesti bermula dalam persekitaran pembangunan yang berasingan. Pengeluaran ke produksi hanya selepas ujian penerimaan dan kelulusan eksplisit.
+**Keputusan P0:** spesifikasi ini ialah baseline reka bentuk. Keputusan pengguna yang dikemas kini menetapkan pelaksanaan database terus pada produksi utama, bukan branch pembangunan. Setiap perubahan memerlukan kebenaran tugasan yang jelas, baseline terkini, semakan risiko, migrasi berversi, ujian/preflight selamat, pengesahan selepas perubahan dan pelan pemulihan. Operasi destruktif atau transformasi data tetap memerlukan kelulusan eksplisit berasingan.
