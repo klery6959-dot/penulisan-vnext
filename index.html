@@ -722,7 +722,7 @@ async function logout(){
   USER=null;DB={p:[]};cur=curD=null;location.replace(location.pathname);location.reload();
 }
 /* Project Snapshot v1 — UI + sync gate */
-var SNAP={projectId:null,busy:false,message:"",error:false};
+var SNAP={projectId:null,busy:false,message:"",error:false,verifyBusyId:null,verifyResults:{}};
 function snapDate(v){if(!v)return"—";var d=new Date(v);return isNaN(d.getTime())?"—":d.toLocaleString("ms-MY",{day:"numeric",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit"})}
 function snapStatus(v){return v==="completed"?"Selesai":v==="building"?"Sedang dibina":v==="failed"?"Gagal":v||"Tidak diketahui"}
 function snapListMarkup(rows){
@@ -730,7 +730,10 @@ function snapListMarkup(rows){
   return rows.map(function(x){
     var counts=(Number(x.section_count)||0)+" bahagian · "+(Number(x.document_count)||0)+" dokumen";
     var title=x.source_project_name||"Snapshot tanpa nama";
-    return '<div class="snap-row"><strong>'+esc(title)+'</strong><div class="snap-meta">'+esc(snapDate(x.captured_at||x.created_at))+'<br>'+esc(counts)+' · v'+esc(x.format_version||1)+'</div><span class="snap-status">'+esc(snapStatus(x.status))+'</span>'+(x.status==="completed"&&x.manifest_sha256?'<div class="snap-meta">SHA-256: '+esc(String(x.manifest_sha256).slice(0,16))+'…</div>':'')+(x.error?'<div class="snap-meta snap-error">'+esc(x.error)+'</div>':'')+'</div>';
+    var vr=SNAP.verifyResults&&SNAP.verifyResults[x.id];
+    var verifyButton=x.status==="completed"?'<button class="snap-verify" data-snap-verify="'+esc(x.id)+'" '+(SNAP.verifyBusyId===x.id?'disabled':'')+'>'+(SNAP.verifyBusyId===x.id?'Memeriksa integriti…':'Sahkan integriti')+'</button>':'';
+    var verifyResult=vr?'<div class="snap-meta '+(vr.valid===true?'':'snap-error')+'">'+(vr.valid===true?'✓ Integriti disahkan':'⚠ Integriti gagal — snapshot jangan digunakan untuk pemulihan')+'</div>':'';
+    return '<div class="snap-row"><strong>'+esc(title)+'</strong><div class="snap-meta">'+esc(snapDate(x.captured_at||x.created_at))+'<br>'+esc(counts)+' · v'+esc(x.format_version||1)+'</div><span class="snap-status">'+esc(snapStatus(x.status))+'</span>'+verifyButton+verifyResult+(x.status==="completed"&&x.manifest_sha256?'<div class="snap-meta">SHA-256: '+esc(String(x.manifest_sha256).slice(0,16))+'…</div>':'')+(x.error?'<div class="snap-meta snap-error">'+esc(x.error)+'</div>':'')+'</div>';
   }).join("");
 }
 function snapRender(rows){
@@ -752,7 +755,7 @@ async function snapFetch(){
 }
 async function snapshotSheet(pid){
   if(!sb||!USER){toast("Log masuk diperlukan");return}
-  SNAP={projectId:pid||null,busy:false,message:"",error:false};
+  SNAP={projectId:pid||null,busy:false,message:"",error:false,verifyBusyId:null,verifyResults:{}};
   var queued=Object.keys(QQ.u||{}).length+(QQ.x||[]).length;
   SNAP.message="Semakan awal: "+(navigator.onLine?"internet tersedia":"offline")+" · "+queued+" perubahan menunggu sync."+(window.SYERR?" Ralat sync terakhir: "+window.SYERR:"")+" Pemeriksaan akhir dibuat sebelum snapshot.";
   SNAP.error=!navigator.onLine||!!window.SYERR;snapRender(null);
@@ -790,10 +793,38 @@ async function createProjectSnapshot(){
   SNAP.busy=false;
   try{var rows=await snapFetch();snapRender(rows)}catch(e){snapRender([])}
 }
+async function verifyProjectSnapshot(snapshotId){
+  if(!sb||!USER){SNAP.message="Log masuk diperlukan untuk mengesahkan snapshot.";SNAP.error=true;try{snapRender(await snapFetch())}catch(e){snapRender([])}return}
+  if(!navigator.onLine){SNAP.message="Pengesahan memerlukan sambungan internet.";SNAP.error=true;try{snapRender(await snapFetch())}catch(e){snapRender([])}return}
+  if(SNAP.verifyBusyId)return;
+  SNAP.verifyBusyId=snapshotId;SNAP.message="Mengira semula checksum dan memeriksa struktur snapshot…";SNAP.error=false;
+  try{
+    snapRender(await snapFetch());
+    var r=await sb.rpc("verify_project_snapshot_v1",{p_snapshot_id:snapshotId});
+    if(r.error)throw r.error;
+    var result=r.data||{};
+    SNAP.verifyResults[snapshotId]=result;
+    if(result.valid===true){
+      var counts=result.counts||{};
+      SNAP.message="Pengesahan lulus · "+(counts.items||0)+" item diperiksa · SHA-256 manifest sepadan.";
+      SNAP.error=false;
+    }else{
+      SNAP.message="Pengesahan gagal. Snapshot ini tidak patut digunakan untuk pemulihan sehingga isu integriti disiasat.";
+      SNAP.error=true;
+    }
+  }catch(e){
+    SNAP.message=e&&e.message?e.message:String(e);SNAP.error=true;
+  }finally{
+    SNAP.verifyBusyId=null;
+    try{snapRender(await snapFetch())}catch(e){snapRender([])}
+  }
+}
 $("sh").addEventListener("click",function(e){
   if(e.target.closest("[data-snap-close]")){closeAll();return}
   if(e.target.closest("[data-snap-refresh]")){snapshotSheet(SNAP.projectId);return}
   if(e.target.closest("[data-snap-create]")){createProjectSnapshot();return}
+  var verify=e.target.closest("[data-snap-verify]");
+  if(verify){verifyProjectSnapshot(verify.getAttribute("data-snap-verify"));return}
 });
 function tkGen(){return Array.from(crypto.getRandomValues(new Uint8Array(24))).map(function(b){return ("0"+b.toString(16)).slice(-2)}).join("")}
 async function tkCreate(label,days){var tk=tkGen(),row={token:tk,label:label};if(days)row.expires_at=new Date(Date.now()+days*864e5).toISOString();
