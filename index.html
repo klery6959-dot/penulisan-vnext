@@ -858,7 +858,7 @@ async function oauthAccessToken(forceRefresh){
 async function mcpOAuthFetch(body){
   var token=await oauthAccessToken(false);
   if(!token)throw new Error("Sambungan OAuth P.vnext belum aktif. Buka Sambungan AI > OAuth P.vnext.");
-  var send=function(t){return fetch(SB_URL+"/functions/v1/mcp",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+t},body:JSON.stringify(body)})};
+  var send=function(k){return fetch(SB_URL+"/functions/v1/mcp",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+k},body:JSON.stringify(body)})};
   var response=await send(token);
   if(response.status===401){token=await oauthAccessToken(true);if(token)response=await send(token)}
   return response;
