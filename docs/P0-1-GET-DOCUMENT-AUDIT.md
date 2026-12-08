@@ -189,11 +189,11 @@ No other tool handler, SQL query, authorization path, destructive guard, token h
 
 ### 9.3 Test and CI review
 
-Latest-head workflow run:
-- Run ID: `47968248903` (run #4).
-- Commit: `b944c0fd2f9124e9ad7d4dcdf027ed2dcb45120e`.
+Code-change workflow run:
+- Run ID: `47968248903` (run #4), commit `b944c0fd2f9124e9ad7d4dcdf027ed2dcb45120e` — success.
+- Documentation/review-record workflow run: `47969320756` (run #5), commit `b95854848b67bf06c7fb3b73a96d8d1fa1b9a86c` — success.
 - Workflow: `get-document-result-contract`.
-- Job `regression`: success.
+- Job `regression`: success in both runs.
 - Checkout, Node 22 setup, and `node --test tests/get-document-result.test.mjs`: all completed successfully.
 
 The tests cover helper output, Unicode/newline preservation through a synthetic MCP text-block serialization, and removal of a legacy summary `content` key.
@@ -269,3 +269,13 @@ Rollback procedure:
 ### Gate E — completion criteria
 
 Only set P0.1 to **VERIFIED** after all live cases pass, exact Markdown comparisons pass, metadata/read-time checks pass, and list/export smoke tests remain healthy. Record deployment version, source checksum, test results, any deviations, and rollback status here and in the PR. Until then, status remains **IMPLEMENTED ON BRANCH — CI PASS — LIVE VERIFICATION PENDING**.
+
+
+## 11. CI after review-record update
+
+- Run ID: `47969320756` (run #5).
+- Commit: `b95854848b67bf06c7fb3b73a96d8d1fa1b9a86c`.
+- Workflow: `get-document-result-contract`.
+- Job `regression`: completed successfully.
+- The test step `Run get_document result-shape regression tests`: completed successfully.
+- Conclusion: **CI PASS on the current PR head**.
