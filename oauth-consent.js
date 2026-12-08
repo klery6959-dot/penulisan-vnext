@@ -15,8 +15,6 @@
 
   function showError(message) {
     hide("loading");
-    hide("login-panel");
-    hide("consent-panel");
     hide("success-panel");
     setText("error-message", message || "Ralat tidak diketahui.");
     show("error-panel");
