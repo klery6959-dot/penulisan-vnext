@@ -1,0 +1,202 @@
+# AUTHORITATIVE PROJECT STATUS & DECISION REGISTER
+**Record ID:** AP-SDR-2026-12-08-001  
+**Status:** ACTIVE — AUTHORITATIVE WORKING REGISTER  
+**Last verified:** 8 December 2026  
+**Repository:** klery6959-dot/penulisan-vnext  
+**Production Supabase:** penulisan (`vzqofmpigybhabnvtyhp`)  
+**Production reference:** Story Projek / Penulisan V23
+
+> This register supersedes stale or conflicting status statements in earlier P0/P1 notes. A design document is not proof of implementation. Only direct system evidence or a recorded successful operation can be marked DONE.
+
+## 1. Executive status
+
+Penulisan VNext is at **production foundation + partial Project Snapshot implementation**. It is not release-ready and has not replaced V23.
+
+Verified:
+- V23 archive received and inspected. SHA-256: `696220ae8b3fd4c0dd7229346f6fd7479291806815f239723deb24e91df2094b`.
+- Repository: `klery6959-dot/penulisan-vnext`.
+- PR #1 “Deploy V23 Project Snapshot frontend” is merged into `main` (4 commits, 9 files). Runtime/browser and Supabase/auth integration tests remain.
+- PR #2 “P1 Design Baseline — Penulisan VNext” is open and draft (35 commits, 16 changed files). It is a design baseline, not release approval.
+- Production Supabase has 11 applied migrations.
+- Snapshot header/item tables and `capture_project_snapshot_v1` RPC exist.
+- No full VNext cutover has occurred.
+
+### Live production counts (8 Dec 2026)
+| Object | Rows |
+|---|---:|
+| projects | 15 |
+| documents | 1,449 |
+| sections | 307 |
+| trash_items | 56 |
+| project_snapshots | 0 |
+| project_snapshot_items | 0 |
+| project_audit_records | 0 |
+
+All nine currently listed public tables have RLS enabled. This is not exhaustive security certification.
+
+### Applied migrations
+1. `20261126093318 init_penulisan`
+2. `20261128102954 add_manual_order_position`
+3. `20261128112555 fasa_a1_sections_rebuild`
+4. `20261128112608 fasa_a2_columns_triggers`
+5. `20261128112907 fasa_b1_trash_items`
+6. `20261129103542 fasa_d1_drop_deleted_at`
+7. `20261129103740 fasa_d2_token_hash_and_log`
+8. `20261202121158 create_project_audit_records`
+9. `20261207092127 p0_index_project_audit_record_foreign_keys`
+10. `20261207094953 create_project_snapshots_v1`
+11. `20261207100709 create_capture_project_snapshot_v1_rpc`
+
+## 2. Authoritative user decisions
+
+- **D-001 — Preserve V23:** Keep stable V23 behaviour, manuscript data, autosave/sync, import/export, trash/restore, MCP compatibility, mobile/PWA behaviour and ordering semantics. No wholesale rewrite.
+- **D-002 — No Supabase Development Branch:** User declined the recurring cost. Do not treat branch creation or cost approval as a blocker.
+- **D-003 — Proceed with work:** User explicitly instructed work to continue rather than be deferred. Controlled production and V23 code work are authorized.
+- **D-004 — One change at a time:** Inspect current state, check for equivalent objects, assess impact/recovery, preserve current implementation, apply one change, verify immediately. Never replay applied migrations.
+- **D-005 — Destructive operations separately gated:** General instruction to proceed is not blanket permission to delete manuscripts, purge trash, overwrite projects, rotate tokens, change auth settings, or cut over production. These require specific informed confirmation and recovery plan.
+- **D-006 — Termux MCP out of scope:** Separate Termux deployment is excluded unless user reopens it.
+
+## 3. GitHub state
+
+### PR #1 — merged
+https://github.com/klery6959-dot/penulisan-vnext/pull/1
+
+Includes V23 Snapshot UI, sync check, create/list snapshot, Netlify configuration and service-worker/cache updates. Browser runtime, auth/session, RPC integration, mobile and real snapshot verification remain.
+
+### PR #2 — open draft
+https://github.com/klery6959-dot/penulisan-vnext/pull/2
+
+Contains technical specification, requirements traceability, data model/migration plan, MCP contract and roadmap. Its description still says the Development Branch is blocked and implementation must wait for an isolated environment. That is stale and conflicts with D-002/D-003. No PR reviews or review threads were found at the latest check.
+
+## 4. Implementation register
+
+| Component | Status | Evidence / gap |
+|---|---|---|
+| V23 baseline | DONE — archive verified | ZIP inspected; deeper behavioural tests remain. |
+| Snapshot frontend | PARTIAL | PR #1 merged; live browser/auth/RPC/mobile acceptance remains. |
+| Snapshot tables | DONE — deployed | Tables exist with RLS; no persistent records. |
+| Snapshot capture RPC | DONE — deployed | RPC exists; prior test transactions were rolled back. |
+| Snapshot verification | PARTIAL | Prior checksum probes were rolled back; persistent verification flow not complete. |
+| Snapshot restore | NOT STARTED | No restore engine/RPC verified. |
+| Integrity Auditor | NOT STARTED | No subsystem verified. |
+| Migration Manager | NOT STARTED | No resumable migration engine verified. |
+| Background Job Manager | NOT STARTED | No checkpoint/job worker verified. |
+| Batch Operations | NOT STARTED | Existing import tools are not the specified resumable per-item subsystem. |
+| Revision History | NOT STARTED | V23 optimistic version field is not revision history/diff/restore. |
+| Search & Relationships | PARTIAL / LEGACY | Basic V23 search exists; advanced relationships/backlinks/tags not verified. |
+| MCP VNext | NOT STARTED | Production MCP Edge Function remains version 6. |
+| AI Workspace | NOT STARTED | No context package/task ledger/canon workflow verified. |
+| Full VNext UI | NOT STARTED | Snapshot UI exists; other management centres do not. |
+| Production cutover | NOT STARTED | V23 remains production reference. |
+
+## 5. Snapshot production facts
+
+Objects present:
+- `public.project_snapshots`
+- `public.project_snapshot_items`
+- `public.capture_project_snapshot_v1(uuid)`
+
+Both Snapshot tables currently contain zero rows. Previous successful capture/checksum probes were inside rolled-back transactions, so they are not persistent backups.
+
+Production linter currently reports:
+- Missing covering index for composite FK `project_snapshot_items(snapshot_id,user_id)`.
+- Unused index on `project_snapshots` (expected while tables are empty; do not remove solely for being unused).
+- Auth warning: Leaked Password Protection Disabled.
+
+Capture RPC includes only database-synced state. V23 local IndexedDB queue and localStorage custom `ORD` order are not guaranteed to be included. The client must flush pending sync before capture.
+
+## 6. V23 archive audit baseline
+
+Archive: `story-projek-netlify-v23-klon.zip`  
+SHA-256: `696220ae8b3fd4c0dd7229346f6fd7479291806815f239723deb24e91df2094b`
+
+Files:
+- `index.html` — 75,912 bytes
+- `fx.js` — 8,774 bytes
+- `sw.js` — 2,434 bytes
+- `manifest.json` — 715 bytes
+- three icon assets
+
+Static findings:
+- Supabase JS v2.45.4 via CDN.
+- IndexedDB cache with localStorage fallback.
+- Queued sync via `flush()`, `pull()`, conflict handling and optimistic version checks.
+- Import/export, trash/restore, sections, local ordering and MCP bridge exist.
+- Archived V23 bridge sends MCP key through query string `?key=`, risking URL/log exposure.
+- Custom local order `ORD` is localStorage state and is not automatically represented in DB snapshots.
+
+The uploaded ZIP is the audited source baseline. PR #1 merged a newer frontend into GitHub `main`; do not overwrite repository code with the ZIP without diffing first.
+
+## 7. Production MCP status
+
+Edge Function `mcp` is ACTIVE, version 6, `verify_jwt=false`, using server-side service-role access and custom token-hash authentication.
+
+Code observations:
+- CORS wildcard.
+- Accepts key/token via query parameters as well as headers.
+- Native JSON-RPC `tools/call` path does not enforce the same destructive confirmation gate as direct mode.
+- Direct GET rejects tools marked destructive, but other write operations can still be reachable through GET.
+- Requires a controlled security patch and regression tests. Preserve v6 source and existing tool contracts before deployment.
+
+## 8. Migration source reconciliation
+
+Eleven migrations are applied. The checked repository audit did not establish that all eleven original SQL files are present and reproducible; the earlier reconciliation note reports only two source SQL files located.
+
+Do not recreate or replay unknown migrations. For each version: locate exact SQL and Git commit, compare against live catalog where possible, mark missing sources, then prepare forward-only corrections.
+
+## 9. Risks / warnings
+
+1. No independently verified full production backup/restore drill available in this audit.
+2. No persistent Snapshot exists.
+3. Snapshot items missing FK-covering index.
+4. Leaked Password Protection is disabled.
+5. MCP v6 has query-string token compatibility and inconsistent destructive confirmation.
+6. V23 local order/cache may not be represented in database snapshots.
+7. Nine applied migration SQL sources may be missing from checked repo baseline.
+8. PR #2 Development Branch wording is stale.
+9. PR #1 has not passed full runtime/auth/RPC/mobile acceptance.
+10. No VNext release/cutover.
+
+## 10. Immediate work queue
+
+### W-001 — Register and docs alignment
+- [x] Create authoritative register in Penulisan database.
+- [x] Add this register to GitHub P1 design branch.
+- [ ] Correct PR #2 description for D-002/D-003.
+- [ ] Reconcile spec version/status labels.
+
+### W-002 — Snapshot hardening
+- [ ] Check exact indexes and migration source.
+- [ ] Add missing FK-covering index via additive migration if confirmed absent.
+- [ ] Verify live RLS and immutability policies.
+- [ ] Implement verify flow that recomputes item and manifest hashes.
+- [ ] Test capture/verify on dedicated test project; persistent user snapshot requires explicit target choice.
+- [ ] Implement restore preview and restore-to-new-project before overwrite restore.
+
+### W-003 — V23 integration
+- [ ] Diff uploaded V23 ZIP against GitHub main after PR #1.
+- [ ] Ensure Snapshot action flushes pending sync before capture.
+- [ ] Handle offline, failure, duplicate requests and empty snapshot state.
+- [ ] Address local ordering visibility/manifest.
+- [ ] Run browser/mobile acceptance.
+
+### W-004 — MCP security
+- [ ] Preserve current v6 source and tool schema.
+- [ ] Enforce destructive confirmation in native JSON-RPC and direct modes.
+- [ ] Deprecate query-string tokens after compatibility window; prefer Authorization or x-api-key.
+- [ ] Restrict GET to read-only tools.
+- [ ] Evaluate CORS allowlist.
+- [ ] Regression-test all existing tools before deployment.
+
+### W-005 — Core subsystems
+After Snapshot reliability: Integrity Auditor; Revision History; Migration Manager/jobs; Batch Operations; Search & Relationships; AI Workspace; full VNext UI.
+
+## 11. Change-control log
+
+Each production change must record: change ID/time, target, reason/impact, pre-change evidence, backup/recovery reference, exact migration/file/commit, execution result, post-change verification, rollback/forward-fix outcome and remaining risk. A change is not DONE until post-change verification is recorded.
+
+## 12. Latest conclusion
+
+As of 8 December 2026, VNext has a real production foundation and partial Snapshot implementation. PR #1 is merged; PR #2 is draft. Production has 11 migrations, 1,449 documents, 307 sections and 56 trash records. Snapshot schema/RPC exist but no persistent snapshots exist. MCP remains v6. Most major VNext subsystems are not implemented. No full backup/restore drill or release cutover is verified.
+
+This register remains authoritative until replaced by a newer dated register supported by direct evidence.
