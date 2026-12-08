@@ -5,11 +5,21 @@ on:
     paths:
       - "supabase/functions/mcp/**"
       - "tests/get-document-result.test.mjs"
+      - "tests/mcp-security-guards.test.mjs"
+      - "tests/mcp-http-integration.test.mjs"
+      - "tests/mcp-tool-registry-compat.test.mjs"
+      - "tests/mcp-client-smoke.test.mjs"
+      - "tests/story-projek-bridge-compat.test.mjs"
       - ".github/workflows/get-document-result.yml"
   pull_request:
     paths:
       - "supabase/functions/mcp/**"
       - "tests/get-document-result.test.mjs"
+      - "tests/mcp-security-guards.test.mjs"
+      - "tests/mcp-http-integration.test.mjs"
+      - "tests/mcp-tool-registry-compat.test.mjs"
+      - "tests/mcp-client-smoke.test.mjs"
+      - "tests/story-projek-bridge-compat.test.mjs"
       - ".github/workflows/get-document-result.yml"
 
 jobs:
@@ -20,5 +30,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Run get_document result-shape regression tests
-        run: node --test tests/get-document-result.test.mjs
+      - name: Run MCP regression and security guard tests
+        run: node --test tests/*.test.mjs
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Type-check Supabase MCP Edge Function
+        run: deno check --no-lock supabase/functions/mcp/index.ts

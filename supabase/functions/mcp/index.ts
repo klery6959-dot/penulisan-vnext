@@ -1,5 +1,6 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { buildDocumentReadResult } from "./document-result.mjs";
+import { createMcpHttpHandler, createMcpProtocolHandler, createDirectToolExecutor, extractMcpToken, coerceToolQuery } from "./mcp-http.mjs";
 
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 const CORS = {
@@ -728,53 +729,7 @@ const INSTRUCTIONS = [
 
 const json = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: { ...CORS, "Content-Type": "application/json" } });
 
-// deno-lint-ignore no-explicit-any
-async function handle(m: any, uid: string, tid: string | null) {
-  if (!m || m.id === undefined || m.id === null) return null; // notification
-  const ok = (result: unknown) => ({ jsonrpc: "2.0", id: m.id, result });
-  switch (m.method) {
-    case "initialize":
-      return ok({ protocolVersion: m.params?.protocolVersion || "2025-03-26", capabilities: { tools: {} }, serverInfo: { name: "penulisan", version: "4.1.0" }, instructions: INSTRUCTIONS });
-    case "ping":
-      return ok({});
-    case "tools/list":
-      return ok({
-        tools: TOOLS.map((t) => ({
-          name: t.name, description: t.description,
-          inputSchema: { type: "object", properties: t.props, required: t.req },
-          annotations: { readOnlyHint: !!t.ro, destructiveHint: !!t.destructive },
-        })),
-      });
-    case "tools/call": {
-      const t = TOOLS.find((x) => x.name === m.params?.name);
-      if (!t) return { jsonrpc: "2.0", id: m.id, error: { code: -32602, message: "Tool tidak wujud" } };
-      try {
-        const out = await t.fn(m.params?.arguments || {}, uid);
-        await logUse(uid, tid, t, m.params?.arguments, true);
-        return ok({ content: [{ type: "text", text: JSON.stringify(out, null, 2) }] });
-      } catch (e) {
-        await logUse(uid, tid, t, m.params?.arguments, false, (e as Error).message);
-        return ok({ content: [{ type: "text", text: "Ralat: " + (e as Error).message }], isError: true });
-      }
-    }
-    default:
-      return { jsonrpc: "2.0", id: m.id, error: { code: -32601, message: "Method not found" } };
-  }
-}
 
-/* ===== Mod terus (tanpa penyambung MCP): GET ?do=tool&param=nilai  atau  POST {"tool","args"} ===== */
-const SKIP = ["key", "token", "do", "confirm"];
-const coerce = (t: Tool, sp: URLSearchParams) => {
-  // deno-lint-ignore no-explicit-any
-  const o: any = {};
-  for (const [k, v] of sp) {
-    if (SKIP.includes(k)) continue;
-    // deno-lint-ignore no-explicit-any
-    const ty = (t.props[k] as any)?.type;
-    o[k] = ty === "boolean" ? /^(1|true|yes)$/i.test(v) : ty === "number" ? Number(v) : ty === "array" ? v.split(",").map((x) => x.trim()).filter(Boolean) : v;
-  }
-  return o;
-};
 const manual = (base: string) => [
   "PENULISAN (Story Projek) - akses terus, tanpa penyambung MCP atau Supabase.",
   `Setiap tindakan ialah satu URL: ${base}&do=<tindakan>&<param>=<nilai> (nilai mesti URL-encoded; kekalkan kunci daripada pautan asal pengguna). Balasan ialah JSON {ok, result}.`,
@@ -784,61 +739,37 @@ const manual = (base: string) => [
   ...TOOLS.map((t) => `- ${t.name}${t.destructive ? " [PADAM]" : ""}(${Object.keys(t.props).map((k) => k + (t.req.includes(k) ? "*" : "")).join(", ")}): ${t.description}`),
   "", `Mula dengan: ${base}&do=list_projects`,
 ].join("\n");
-const text = (s: string) => new Response(s, { headers: { ...CORS, "Content-Type": "text/plain; charset=utf-8" } });
-// deno-lint-ignore no-explicit-any
-async function direct(name: string, args: any, uid: string, confirm: boolean, tid: string | null) {
-  const t = TOOLS.find((x) => x.name === name);
-  if (!t) return json({ ok: false, error: "Tindakan tidak wujud: " + name, tindakan: TOOLS.map((x) => x.name) }, 404);
-  if (t.destructive && !confirm) return json({ ok: false, needs_confirmation: true, error: "Tindakan ini memadam atau mengubah banyak data. Tanya pengguna dahulu; jika setuju, ulang dengan confirm=yes." }, 409);
-  try {
-    const out = await t.fn(args || {}, uid);
-    await logUse(uid, tid, t, args, true);
-    return json({ ok: true, result: out });
-  } catch (e) {
-    await logUse(uid, tid, t, args, false, (e as Error).message);
-    return json({ ok: false, error: (e as Error).message }, 400);
-  }
-}
+const text = (value: string) => new Response(value, { headers: { ...CORS, "Content-Type": "text/plain; charset=utf-8" } });
 
-Deno.serve(async (req) => {
-  if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
-  if (req.method !== "POST" && req.method !== "GET") return new Response("Penulisan MCP server. Gunakan POST atau GET.", { status: 405, headers: CORS });
-
-  const url = new URL(req.url);
-  const key = url.searchParams.get("key") || url.searchParams.get("token") || req.headers.get("x-api-key") || (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
-  let uid: string | null = null, tid: string | null = null;
-  if (key && key.length >= 32) {
-    const r = await db.from("mcp_tokens").select("id,user_id,expires_at,last_used_at").eq("token_hash", await sha256(key)).maybeSingle();
-    if (r.data) {
-      if (r.data.expires_at && Date.parse(r.data.expires_at) < Date.now()) return json({ jsonrpc: "2.0", id: null, error: { code: -32001, message: "Token telah tamat tempoh. Cipta token baharu dalam app." } }, 401);
-      uid = r.data.user_id; tid = r.data.id;
-      if (!r.data.last_used_at || Date.now() - Date.parse(r.data.last_used_at) > 600000) {
-        await db.from("mcp_tokens").update({ last_used_at: now() }).eq("id", tid);
-        await db.from("mcp_log").delete().eq("user_id", uid).lt("created_at", new Date(Date.now() - 90 * 86400000).toISOString());
+const handle = createMcpProtocolHandler({ tools: TOOLS, logUse, instructions: INSTRUCTIONS });
+const direct = createDirectToolExecutor({ tools: TOOLS, logUse, json });
+const requestHandler = createMcpHttpHandler({
+  tools: TOOLS,
+  handle,
+  direct,
+  manual,
+  coerce: coerceToolQuery,
+  json,
+  text,
+  cors: CORS,
+  authenticate: async (_req: Request, url: URL) => {
+    const key = extractMcpToken(_req, url);
+    if (key && key.length >= 32) {
+      const r = await db.from("mcp_tokens").select("id,user_id,expires_at,last_used_at").eq("token_hash", await sha256(key)).maybeSingle();
+      if (r.data) {
+        if (r.data.expires_at && Date.parse(r.data.expires_at) < Date.now()) {
+          return json({ jsonrpc: "2.0", id: null, error: { code: -32001, message: "Token telah tamat tempoh. Cipta token baharu dalam app." } }, 401);
+        }
+        const uid = r.data.user_id, tid = r.data.id;
+        if (!r.data.last_used_at || Date.now() - Date.parse(r.data.last_used_at) > 600000) {
+          await db.from("mcp_tokens").update({ last_used_at: now() }).eq("id", tid);
+          await db.from("mcp_log").delete().eq("user_id", uid).lt("created_at", new Date(Date.now() - 90 * 86400000).toISOString());
+        }
+        return { uid, tid };
       }
     }
-  }
-  if (!uid) return json({ jsonrpc: "2.0", id: null, error: { code: -32001, message: "Token tidak sah atau telah dibatalkan" } }, 401);
-
-  if (req.method === "GET") {
-    const name = url.searchParams.get("do");
-    // Kunci tidak pernah dipantul dalam hasil; panduan hanya guna pemegang tempat.
-    if (!name) return text(manual(`${url.origin}${url.pathname}?key=KUNCI_ANDA`));
-    const t = TOOLS.find((x) => x.name === name);
-    if (t?.destructive) return json({ ok: false, error: "Tindakan memadam hanya melalui POST (JSON {\"tool\",\"args\",\"confirm\":true})." }, 405);
-    return direct(name, t ? coerce(t, url.searchParams) : {}, uid, false, tid);
-  }
-
-  // deno-lint-ignore no-explicit-any
-  let body: any;
-  try { body = await req.json(); } catch { return json({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error" } }, 400); }
-
-  if (body && !Array.isArray(body) && typeof body.tool === "string" && body.jsonrpc === undefined) return direct(body.tool, body.args, uid, body.confirm === true || body.confirm === "yes", tid);
-
-  if (Array.isArray(body)) {
-    const out = (await Promise.all(body.map((m) => handle(m, uid!, tid)))).filter(Boolean);
-    return out.length ? json(out) : new Response(null, { status: 202, headers: CORS });
-  }
-  const out = await handle(body, uid, tid);
-  return out ? json(out) : new Response(null, { status: 202, headers: CORS });
+    return json({ jsonrpc: "2.0", id: null, error: { code: -32001, message: "Token tidak sah atau telah dibatalkan" } }, 401);
+  },
 });
+
+Deno.serve(requestHandler);
