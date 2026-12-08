@@ -147,6 +147,7 @@ async function toTrash(uid: string, kind: string, refId: string, projectId: stri
 const untrash = (id: string) => db.from("trash_items").delete().eq("id", id);
 
 const str = (description: string) => ({ type: "string", description });
+const num = (description: string) => ({ type: "number", description });
 const ID_P = str("Story (project) ID, UUID");
 const ID_D = str("Chapter/note (document) ID, UUID");
 const SEC_P = str("Section name, e.g. Watak, Dunia, Plot, Nota or any custom name (max 20 chars, no [ ] < > \" ' &). Empty or \"Bab\" = a normal chapter.");
@@ -298,11 +299,46 @@ const TOOLS: Tool[] = [
     },
   },
   {
+    name: "verify_restored_project_against_snapshot", ro: true,
+    description: "Verify a restored new project against its source snapshot. Checks snapshot integrity, section/document counts, exact content groups, section mapping, ownership and orphan references. Read-only.",
+    props: {
+      snapshot_id: str("Source project snapshot ID, UUID"),
+      restored_project_id: str("Newly restored project ID, UUID"),
+    },
+    req: ["snapshot_id", "restored_project_id"],
+    fn: async (a, uid) => must(await db.rpc("verify_restored_project_against_snapshot_v1", {
+      p_snapshot_id: a.snapshot_id,
+      p_restored_project_id: a.restored_project_id,
+      p_user_id: uid,
+    })),
+  },
+  {
+    name: "run_integrity_audit",
+    description: "Run a repeatable read-only integrity audit across the connected user's entire manuscript library. Persists audit run/issues only; never changes manuscript rows.",
+    props: {},
+    req: [],
+    fn: async (_a, uid) => must(await db.rpc("run_integrity_audit_v1", { p_user_id: uid })),
+  },
+  {
     name: "verify_project_snapshot", ro: true,
     description: "Recompute and verify the integrity of one owned project snapshot. Read-only; does not restore or modify data.",
     props: { snapshot_id: str("Project snapshot ID, UUID") }, req: ["snapshot_id"],
     fn: async (a, uid) => must(await db.rpc("verify_project_snapshot_for_user_v1", {
       p_snapshot_id: a.snapshot_id, p_user_id: uid,
+    })),
+  },
+  {
+    name: "restore_project_snapshot_to_new_project",
+    description: "Restore an owned, verified project snapshot into a NEW project. Never overwrites or changes the source project.",
+    props: {
+      snapshot_id: str("Project snapshot ID, UUID"),
+      new_project_name: str("Optional name for the restored project (maximum 60 characters)"),
+    },
+    req: ["snapshot_id"],
+    fn: async (a, uid) => must(await db.rpc("restore_project_snapshot_to_new_project_v1", {
+      p_snapshot_id: a.snapshot_id,
+      p_user_id: uid,
+      p_new_project_name: a.new_project_name ?? null,
     })),
   },
   {
@@ -314,6 +350,111 @@ const TOOLS: Tool[] = [
     })),
   },
 
+  {
+    name: "list_document_revisions", ro: true,
+    description: "List preserved prior versions for an owned document, including full content, version, actor and timestamps. Current version is returned separately.",
+    props: { document_id: str("Chapter/note ID, UUID") }, req: ["document_id"],
+    fn: async (a, uid) => must(await db.rpc("list_document_revisions_v1", {
+      p_document_id: a.document_id, p_user_id: uid,
+    })),
+  },
+  {
+    name: "restore_document_revision", destructive: true,
+    description: "Restore a selected prior revision as a NEW document version. Requires the current expected_version; prior history remains preserved.",
+    props: {
+      revision_id: str("Revision ID, UUID"),
+      expected_version: num("Current document version from get_document"),
+    },
+    req: ["revision_id", "expected_version"],
+    fn: async (a, uid) => must(await db.rpc("restore_document_revision_v1", {
+      p_revision_id: a.revision_id, p_expected_version: a.expected_version, p_user_id: uid,
+    })),
+  },
+  {
+    name: "search_documents_vnext", ro: true,
+    description: "Full-text search across owned documents with stable offset pagination, relevance ranking, and snippets. Limit 1-100.",
+    props: {
+      query: str("Full-text search query"),
+      project_id: str("Optional project ID, UUID"),
+      limit: num("Page size 1-100"),
+      offset: num("Zero-based offset"),
+    },
+    req: ["query"],
+    fn: async (a, uid) => must(await db.rpc("search_documents_v1", {
+      p_query: a.query, p_project_id: a.project_id ?? null,
+      p_limit: a.limit ?? 20, p_offset: a.offset ?? 0, p_user_id: uid,
+    })),
+  },
+  {
+    name: "upsert_document_relationship", 
+    description: "Create or update an owned-document relationship. Supported types: character, location, event, chapter, source, canon_fact, depends_on, related_to.",
+    props: {
+      source_document_id: str("Source document ID, UUID"),
+      target_document_id: str("Target document ID, UUID"),
+      relation_type: str("Typed relationship"),
+      label: str("Optional short relationship label"),
+      evidence: { type: "object", description: "Optional structured evidence or notes" },
+    },
+    req: ["source_document_id","target_document_id","relation_type"],
+    fn: async (a, uid) => must(await db.rpc("upsert_document_relationship_v1", {
+      p_source_document_id: a.source_document_id, p_target_document_id: a.target_document_id,
+      p_relation_type: a.relation_type, p_label: a.label ?? null, p_evidence: a.evidence ?? {}, p_user_id: uid,
+    })),
+  },
+  {
+    name: "list_document_relationships", ro: true,
+    description: "List outgoing, incoming, or both directions of typed relationships for an owned document.",
+    props: {
+      document_id: str("Document ID, UUID"),
+      direction: str("outgoing, incoming, or both"),
+    },
+    req: ["document_id","direction"],
+    fn: async (a, uid) => must(await db.rpc("list_document_relationships_v1", {
+      p_document_id: a.document_id, p_direction: a.direction, p_user_id: uid,
+    })),
+  },
+  {
+    name: "create_batch_import_job",
+    description: "Create a durable, resumable batch-import job (1-1000 documents). Uses a per-user idempotency key and stores item-level checkpoints.",
+    props: {
+      project_id: str("Target project ID, UUID"),
+      idempotency_key: str("Unique stable key, 8-120 characters"),
+      items: {
+        type: "array", minItems: 1, maxItems: 1000,
+        items: { type: "object", properties: {
+          content: { type: "string" }, title: { type: "string" }, section: { type: "string" },
+        }, required: ["content"] },
+      },
+    },
+    req: ["project_id","idempotency_key","items"],
+    fn: async (a, uid) => must(await db.rpc("create_batch_import_job_v1", {
+      p_project_id: a.project_id, p_items: a.items, p_idempotency_key: a.idempotency_key, p_user_id: uid,
+    })),
+  },
+  {
+    name: "process_batch_import_job_chunk",
+    description: "Process the next 1-100 pending import items for a durable job. Safe to call repeatedly; each chunk commits checkpoints.",
+    props: { job_id: str("Job ID, UUID"), batch_size: num("Batch size 1-100") },
+    req: ["job_id"],
+    fn: async (a, uid) => must(await db.rpc("process_batch_import_job_chunk_v1", {
+      p_job_id: a.job_id, p_batch_size: a.batch_size ?? 20, p_user_id: uid,
+    })),
+  },
+  {
+    name: "get_background_job", ro: true,
+    description: "Read a job's status, progress and per-item results/errors.",
+    props: { job_id: str("Job ID, UUID") }, req: ["job_id"],
+    fn: async (a, uid) => must(await db.rpc("get_background_job_v1", { p_job_id: a.job_id, p_user_id: uid })),
+  },
+  {
+    name: "transition_background_job",
+    description: "Pause, resume (including retryable failed items), or cancel an owned background job.",
+    props: { job_id: str("Job ID, UUID"), action: str("pause, resume, or cancel") },
+    req: ["job_id","action"],
+    fn: async (a, uid) => must(await db.rpc("transition_background_job_v1", {
+      p_job_id: a.job_id, p_action: a.action, p_user_id: uid,
+    })),
+  },
   /* ===== Bahagian (sections) ===== */
   {
     name: "list_sections", ro: true,
@@ -544,7 +685,7 @@ const TOOLS: Tool[] = [
     description: "Bulk import Markdown/text into a story, like the app's 'Import fail' (.md/.txt/.zip). Each item becomes a chapter (or a note when it has a section). Items whose text is identical to an existing document in the same story are skipped as duplicates. Target the story with project_id, or project_name (found or created by name); if neither is given, a story named 'Diimport' is used.",
     props: {
       project_id: ID_P, project_name: str("Story name to find or create"),
-      items: { type: "array", description: "Up to 100 documents to import", items: { type: "object", properties: { content: str("Markdown/text"), title: str("Optional title if content has no heading"), section: SEC_P }, required: ["content"] } },
+      items: { type: "array", minItems: 1, maxItems: 100, description: "Up to 100 documents to import; whitespace-only content is skipped", items: { type: "object", properties: { content: str("Markdown/text"), title: str("Optional title if content has no heading"), section: SEC_P }, required: ["content"] } },
     }, req: ["items"],
     fn: async (a, uid) => {
       if (!Array.isArray(a.items) || !a.items.length) throw new Error("Tiada item untuk diimport");
@@ -560,8 +701,11 @@ const TOOLS: Tool[] = [
       const rows: any[] = []; let dup = 0, empty = 0; // deno-lint-ignore no-explicit-any
       const sids: Record<string, string | null> = {};
       for (const it of a.items) {
-        const c = withHeading(it?.content, it?.title);
-        if (!c.trim()) { empty++; continue; }
+        // Reject whitespace-only source content before adding an optional title heading.
+        // A title alone must not turn an empty imported file into a saved document.
+        const rawContent = String(it?.content ?? "").replace(/\r\n?/g, "\n");
+        if (!rawContent.trim()) { empty++; continue; }
+        const c = withHeading(rawContent, it?.title);
         if (have.has(c.trim())) { dup++; continue; }
         have.add(c.trim());
         const sec = cleanSec(it.section);

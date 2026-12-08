@@ -1,9 +1,6 @@
 /**
- * Verify a Supabase OAuth access token for the MCP endpoint.
- *
- * getClaims() performs cryptographic JWT verification against Supabase Auth's
- * signing keys. This module then applies the application-specific issuer,
- * audience, role, expiry, and OAuth-client claim checks.
+ * Verify a Supabase OAuth access token and its live Auth session.
+ * A valid signature alone is insufficient after the user signs out.
  */
 export async function authenticateOAuthBearer({
   request,
@@ -11,7 +8,6 @@ export async function authenticateOAuthBearer({
   baseUrl,
   nowSeconds = () => Math.floor(Date.now() / 1000),
 }) {
-  // An explicit API key is a separate credential transport; never reinterpret it as OAuth.
   if (request.headers.get("x-api-key")) return null;
 
   const token = (request.headers.get("authorization") || "")
@@ -37,6 +33,11 @@ export async function authenticateOAuthBearer({
       Number.isFinite(claims.exp) && claims.exp > nowSeconds();
     const clientIdOk = typeof claims.client_id === "string" &&
       claims.client_id.trim().length > 0;
+    const sessionId = typeof claims.session_id === "string"
+      ? claims.session_id
+      : null;
+    const sessionIdOk = !!sessionId &&
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(sessionId);
 
     if (
       claims.iss !== issuer ||
@@ -46,12 +47,18 @@ export async function authenticateOAuthBearer({
       !userId ||
       (claims.user_id != null && claims.user_id !== subject) ||
       !expiryOk ||
-      !clientIdOk
+      !clientIdOk ||
+      !sessionIdOk
     ) return null;
+
+    const session = await db.rpc("is_mcp_auth_session_active", {
+      p_session_id: sessionId,
+      p_user_id: userId,
+    });
+    if (session.error || session.data !== true) return null;
 
     return { uid: userId, tid: null };
   } catch {
-    // Invalid, expired, or unverifiable tokens fail closed.
     return null;
   }
 }

@@ -65,15 +65,15 @@ const http = createMcpHttpHandler({
   cors,
 });
 
-test("production registry contains 35 unique tools with the audited access classification", () => {
-  assert.equal(registry.length, 35);
-  assert.equal(new Set(registry.map((tool) => tool.name)).size, 35);
-  assert.equal(registry.filter((tool) => tool.ro).length, 13);
-  assert.equal(registry.filter((tool) => !tool.ro).length, 22);
-  assert.equal(registry.filter((tool) => tool.destructive).length, 4);
+test("production registry contains 47 unique tools with the audited access classification", () => {
+  assert.equal(registry.length, 47);
+  assert.equal(new Set(registry.map((tool) => tool.name)).size, 47);
+  assert.equal(registry.filter((tool) => tool.ro).length, 18);
+  assert.equal(registry.filter((tool) => !tool.ro).length, 29);
+  assert.equal(registry.filter((tool) => tool.destructive).length, 5);
   assert.deepEqual(
     registry.filter((tool) => tool.destructive).map((tool) => tool.name).sort(),
-    ["delete_document", "delete_project", "purge", "remove_section"],
+    ["delete_document", "delete_project", "purge", "remove_section", "restore_document_revision"],
   );
   assert.ok(registry.every((tool) => !(tool.ro && tool.destructive)));
 });
@@ -94,7 +94,7 @@ test("tools/list publishes all production tool names and marks confirmation as r
     body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} }),
   }));
   const body = await response.json();
-  assert.equal(body.result.tools.length, 35);
+  assert.equal(body.result.tools.length, 47);
   for (const tool of registry) {
     const published = body.result.tools.find((item) => item.name === tool.name);
     assert.ok(published, `missing published tool: ${tool.name}`);
@@ -105,7 +105,7 @@ test("tools/list publishes all production tool names and marks confirmation as r
   }
 });
 
-test("GET permits all 13 production read-only tools and blocks all 22 production mutations", async () => {
+test("GET permits all 18 production read-only tools and blocks all 29 production mutations", async () => {
   for (const tool of registry) {
     const response = await http(new Request(
       "https://example.test/mcp?do=" + encodeURIComponent(tool.name),
