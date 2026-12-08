@@ -4,6 +4,7 @@ import {
   createDirectToolExecutor,
   createMcpHttpHandler,
   createMcpProtocolHandler,
+  extractMcpToken,
 } from "../supabase/functions/mcp/mcp-http.mjs";
 
 const cors = { "Access-Control-Allow-Origin": "*", "Content-Type": "application/json" };
@@ -192,4 +193,21 @@ test("JSON-RPC notifications still return HTTP 202 with no response body", async
   }));
   assert.equal(response.status, 202);
   assert.equal(await response.text(), "");
+});
+
+
+test("standard Authorization Bearer header is parsed without retaining the scheme", () => {
+  const request = new Request("https://example.test/mcp", {
+    headers: { Authorization: "Bearer abcdefghijklmnopqrstuvwxyz0123456789" },
+  });
+  assert.equal(extractMcpToken(request), "abcdefghijklmnopqrstuvwxyz0123456789");
+});
+
+test("x-api-key and legacy query token transports remain compatible", () => {
+  const headerRequest = new Request("https://example.test/mcp", {
+    headers: { "x-api-key": "header-token-value-01234567890123456789" },
+  });
+  const queryRequest = new Request("https://example.test/mcp?token=query-token-value-01234567890123456789");
+  assert.equal(extractMcpToken(headerRequest), "header-token-value-01234567890123456789");
+  assert.equal(extractMcpToken(queryRequest), "query-token-value-01234567890123456789");
 });
