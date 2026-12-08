@@ -17,6 +17,19 @@ test("get_document returns full Markdown under markdown, never top-level content
   assert.equal(Object.hasOwn(result, "content"), false);
 });
 
+test("get_document preserves a legitimately empty Markdown body", () => {
+  const result = buildDocumentReadResult(
+    { id: "doc-empty", project_id: "project-1", title: "Empty Content Fixture", version: 1, words: 0 },
+    "",
+    1,
+  );
+
+  assert.equal(result.id, "doc-empty");
+  assert.equal(result.markdown, "");
+  assert.equal(result.read_minutes, 1);
+  assert.equal(Object.hasOwn(result, "content"), false);
+});
+
 test("MCP text content parses without confusing manuscript Markdown with protocol content blocks", () => {
   const markdown = "# Tajuk\n\nBaris pertama\nBaris kedua — aksara Unicode ✓";
   const document = buildDocumentReadResult({ id: "doc-2", section: "Nota" }, markdown, 2);
