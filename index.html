@@ -804,7 +804,7 @@ function oauthRedirectUri(){return location.origin+"/oauth/callback"}
 function oauthB64url(bytes){return btoa(String.fromCharCode.apply(null,Array.from(bytes))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"")}
 function oauthRandom(){return oauthB64url(crypto.getRandomValues(new Uint8Array(32)))}
 async function oauthChallenge(verifier){var data=new TextEncoder().encode(verifier),hash=await crypto.subtle.digest("SHA-256",data);return oauthB64url(new Uint8Array(hash))}
-function oauthJwtPayload(token){try{var p=token.split(".")[1].replace(/-/g,"+").replace(/_/g,"/");return JSON.parse(atob(p))}catch(e){return null}}
+function oauthJwtPayload(token){try{var p=token.split(".")[1].replace(/-/g,"+").replace(/_/g,"/");p+="=".repeat((4-p.length%4)%4);return JSON.parse(atob(p))}catch(e){return null}}
 async function oauthStart(){
   if(!navigator.onLine){toast("Perlukan internet untuk menyambung OAuth");return}
   if(!USER){showAuth("Log masuk dahulu sebelum menyambung MCP.");return}
@@ -845,7 +845,8 @@ async function oauthAccessToken(forceRefresh){
   try{saved=await idbGet(key)}catch(e){}
   if(!saved||!saved.refresh_token)return null;
   if(!forceRefresh&&saved.access_token&&Number(saved.expires_at)>Date.now()+60000)return saved.access_token;
-  var response=await fetch(SB_URL+"/auth/v1/oauth/token",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded","Accept":"application/json"},body:new URLSearchParams({grant_type:"refresh_token",refresh_token:saved.refresh_token,client_id:oauthClientId()})});
+  var response;
+  try{response=await fetch(SB_URL+"/auth/v1/oauth/token",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded","Accept":"application/json"},body:new URLSearchParams({grant_type:"refresh_token",refresh_token:saved.refresh_token,client_id:oauthClientId()})})}catch(e){return null}
   var data=await response.json().catch(function(){return {}});
   if(!response.ok||!data.access_token){
     if(response.status===400||response.status===401)await idbDel(key);
