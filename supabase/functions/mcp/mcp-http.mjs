@@ -1,5 +1,11 @@
 import { toolAccessError } from "./security-guards.mjs";
 
+/** Preserve all supported authentication transports, including standard Bearer headers. */
+export function extractMcpToken(request, url = new URL(request.url)) {
+  return url.searchParams.get("key") || url.searchParams.get("token") || request.headers.get("x-api-key") ||
+    (request.headers.get("authorization") || "").replace(/^Bearer\\s+/i, "");
+}
+
 /**
  * Builds the MCP JSON-RPC message handler. This is the same protocol path used
  * by the production HTTP endpoint and is dependency-injected for integration tests.
@@ -34,7 +40,7 @@ export function createMcpProtocolHandler({ tools, logUse, instructions, accessEr
                   },
                 } : {}),
               },
-              required: tool.req,
+              required: tool.destructive ? [...tool.req, "confirm"] : tool.req,
             },
             annotations: {
               readOnlyHint: !!tool.ro,
@@ -117,6 +123,7 @@ export function createMcpHttpHandler({
   json,
   text,
   cors,
+  accessError = toolAccessError,
 }) {
   return async function mcpHttpHandler(request) {
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
@@ -136,7 +143,7 @@ export function createMcpHttpHandler({
       const name = url.searchParams.get("do");
       if (!name) return text(manual(`${url.origin}${url.pathname}?key=KUNCI_ANDA`));
       const tool = tools.find((item) => item.name === name);
-      if (tool && !tool.ro) {
+      if (tool && accessError(tool, "get", false)) {
         return json({
           ok: false,
           error: "GET hanya dibenarkan untuk tindakan baca sahaja. Gunakan POST untuk semua perubahan.",
