@@ -200,3 +200,22 @@ Each production change must record: change ID/time, target, reason/impact, pre-c
 As of 8 December 2026, VNext has a real production foundation and partial Snapshot implementation. PR #1 is merged; PR #2 is draft. Production has 11 migrations, 1,449 documents, 307 sections and 56 trash records. Snapshot schema/RPC exist but no persistent snapshots exist. MCP remains v6. Most major VNext subsystems are not implemented. No full backup/restore drill or release cutover is verified.
 
 This register remains authoritative until replaced by a newer dated register supported by direct evidence.
+
+
+---
+
+## 14. Production change log — 8 December 2026
+
+### CHG-001 — Covering index for Snapshot ownership FK
+- **Target:** Supabase production `penulisan` (`vzqofmpigybhabnvtyhp`).
+- **Reason:** Supabase linter reported an unindexed composite foreign key on `project_snapshot_items(snapshot_id,user_id)`.
+- **Pre-change evidence:** Live `pg_indexes` showed no index whose leading columns were `(snapshot_id,user_id)`; existing index `(user_id,snapshot_id)` does not cover this FK lookup order. The FK is `FOREIGN KEY (snapshot_id,user_id) REFERENCES project_snapshots(id,user_id) ON DELETE CASCADE`.
+- **Change:** Applied additive migration `20261208003102 — add_project_snapshot_items_owner_fk_index` creating `project_snapshot_items_snapshot_user_idx` on `(snapshot_id,user_id)`.
+- **GitHub source:** `supabase/migrations/20261208003102_add_project_snapshot_items_owner_fk_index.sql` on `vnext/p1-design-baseline`.
+- **Verification:** `pg_indexes` confirms the exact index exists; migration history confirms version `20261208003102`; Supabase issue scan no longer reports `unindexed_foreign_keys`.
+- **Remaining linter notes:** The new index is currently marked unused because Snapshot item table is empty. The existing project snapshot index is also unused for the same reason. Do not remove either based only on this warning. `auth_leaked_password_protection` warning remains unchanged.
+- **Data impact:** No manuscript rows changed. No tables or rows were deleted. Index is additive and can be removed with a forward corrective migration if ever proven unnecessary.
+- **Status:** DONE — production catalog and migration history verified.
+
+### Migration filename reconciliation
+The migration tool assigned production version `20261208003102`. The GitHub migration file was corrected to use that exact version in its filename before this record was finalized. The temporary mismatched filename `20261208003000_...` was removed from the branch.
