@@ -109,7 +109,8 @@ test("MCP tools/call dispatches every production tool and enforces confirmation 
     }, "registry-user", "registry-token");
 
     if (tool.destructive) {
-      assert.equal(denied.error?.code, -32002, tool.name);
+      assert.equal(denied.result?.isError, true, tool.name);
+      assert.match(denied.result.content[0].text, /Pengesahan eksplisit diperlukan/, tool.name);
       assert.equal(calls.some((call) => call.name === tool.name), false, tool.name);
     } else {
       assert.ok(denied.result, tool.name);
