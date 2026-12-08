@@ -752,7 +752,7 @@ const requestHandler = createMcpHttpHandler({
   json,
   text,
   cors: CORS,
-  authenticate: async (_req, url) => {
+  authenticate: async (_req: Request, url: URL) => {
     const key = extractMcpToken(_req, url);
     if (key && key.length >= 32) {
       const r = await db.from("mcp_tokens").select("id,user_id,expires_at,last_used_at").eq("token_hash", await sha256(key)).maybeSingle();
