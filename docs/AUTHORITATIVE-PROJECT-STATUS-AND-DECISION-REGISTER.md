@@ -229,3 +229,7 @@ This section supersedes any earlier statement in this document that the Snapshot
 - The current linter no longer reports `unindexed_foreign_keys`; it reports the new index as unused because the Snapshot item table has zero rows. The existing Snapshot header index is also unused. These are not missing-index errors.
 - PR #2 description has been updated to remove the obsolete Development Branch blocker and now records the current user decisions.
 - The authoritative register is stored in this Penulisan project and in the GitHub P1 branch.
+
+
+## 16. Count correction after CHG-001 — 8 December 2026
+This addendum supersedes the earlier count of 11 applied migrations in Sections 1 and 12. Following CHG-001, production now has **12 applied migrations**. The new migration is `20261208003102 — add_project_snapshot_items_owner_fk_index`. The current production row counts remain projects 15, documents 1,449, sections 307, trash_items 56, project_snapshots 0, and project_snapshot_items 0. No manuscript row counts changed as a result of CHG-001.
