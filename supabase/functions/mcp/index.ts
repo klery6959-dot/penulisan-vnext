@@ -1,6 +1,6 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { buildDocumentReadResult } from "./document-result.mjs";
-import { createMcpHttpHandler, createMcpProtocolHandler, createDirectToolExecutor, extractMcpToken, coerceToolQuery } from "./mcp-http.mjs";
+import { createMcpHttpHandler, createMcpProtocolHandler, createDirectToolExecutor, extractMcpToken, coerceToolQuery, paginateItems } from "./mcp-http.mjs";
 import { authenticateOAuthBearer } from "./mcp-auth.mjs";
 
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
@@ -535,7 +535,7 @@ const TOOLS: Tool[] = [
       await project(a.project_id, uid);
       let ds = (await allDocs(a.project_id, uid)).sort(readOrder);
       if (a.section !== undefined && a.section !== null) { const s = cleanSec(a.section); ds = ds.filter((d) => secName(d) === s); }
-      return ds.map(brief);
+      return paginateItems(ds.map(brief), a);
     },
   },
   {
@@ -621,17 +621,17 @@ const TOOLS: Tool[] = [
   },
   {
     name: "search_documents", ro: true,
-    description: "Search chapters and notes by text in title or content (case-insensitive). Optionally limit to one story and/or section.",
-    props: { query: str("Text to search for"), project_id: ID_P, section: SEC_P, limit: { type: "number", description: "Max results (default 20, max 50)" } }, req: ["query"],
+    description: "Search chapters and notes by text in title or content (case-insensitive). Returns {items,total,limit,offset,has_more}; limit defaults to 50 (maximum 200), offset defaults to 0. Optionally filter by story and/or section.",
+    props: { query: str("Text to search for"), project_id: ID_P, section: SEC_P, limit: { type: "integer", minimum: 1, maximum: 200, description: "Page size (default 50, maximum 200)" }, offset: { type: "integer", minimum: 0, description: "Zero-based result offset (default 0)" } }, req: ["query"],
     fn: async (a, uid) => {
       const q = String(a.query).replace(/[%_,()]/g, " ").trim();
       if (!q) throw new Error("Kata carian kosong");
-      let qb = db.from("documents").select(DOC_COLS).eq("user_id", uid).or(`title.ilike.%${q}%,content.ilike.%${q}%`).order("updated_at", { ascending: false }).limit(300);
+      let qb = db.from("documents").select(DOC_COLS).eq("user_id", uid).or(`title.ilike.%${q}%,content.ilike.%${q}%`).order("updated_at", { ascending: false }).order("id");
       if (a.project_id) qb = qb.eq("project_id", a.project_id);
-      let ds = must(await qb) as any[]; // deno-lint-ignore no-explicit-any
+      let ds = await pageAll((from, to) => qb.range(from, to)) as any[]; // deno-lint-ignore no-explicit-any
       if (a.section !== undefined && a.section !== null) { const s = cleanSec(a.section); ds = ds.filter((d) => secName(d) === s); }
-      const lim = Math.min(Math.max(Number(a.limit) || 20, 1), 50);
-      return ds.slice(0, lim).map((d) => { const i = d.content.toLowerCase().indexOf(q.toLowerCase()); return { id: d.id, project_id: d.project_id, title: stripSec(d.title), section: secName(d) || "Bab", match: i >= 0 ? d.content.slice(Math.max(0, i - 60), i + 100) : snip(d.content) }; });
+      const results = ds.map((d) => { const i = d.content.toLowerCase().indexOf(q.toLowerCase()); return { id: d.id, project_id: d.project_id, title: stripSec(d.title), section: secName(d) || "Bab", match: i >= 0 ? d.content.slice(Math.max(0, i - 60), i + 100) : snip(d.content) }; });
+      return paginateItems(results, a);
     },
   },
   {
