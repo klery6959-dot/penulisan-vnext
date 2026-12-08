@@ -10,7 +10,7 @@ const html = readFileSync(root + "index.html", "utf8");
 
 function markdownInline() {
   const start = html.indexOf("function inline(s){");
-  const end = html.indexOf("\\nvar LI=", start);
+  const end = html.indexOf("\nvar LI=", start);
   assert.ok(start >= 0 && end > start, "inline() renderer source must exist");
   const context = {
     esc(value) {
@@ -18,21 +18,21 @@ function markdownInline() {
         .replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
     },
   };
-  vm.runInNewContext(html.slice(start, end) + "\\nthis.renderInline = inline;", context);
+  vm.runInNewContext(html.slice(start, end) + "\nthis.renderInline = inline;", context);
   return context.renderInline;
 }
 
 test("Markdown image alt URL cannot inject an autolink into the img tag", () => {
   const rendered = markdownInline()('![a https://attacker.example/src/onerror=alert(1)](data:image/png;base64,AAAA)');
-  assert.equal((rendered.match(/<img\\b/g) || []).length, 1);
-  assert.equal((rendered.match(/<a\\b/g) || []).length, 0);
-  assert.match(rendered, /alt="a https:\\/\\/attacker\\.example\\/src\\/onerror=alert\\(1\\)"/);
+  assert.equal((rendered.match(/<img\b/g) || []).length, 1);
+  assert.equal((rendered.match(/<a\b/g) || []).length, 0);
+  assert.match(rendered, /alt="a https:\/\/attacker\.example\/src\/onerror=alert\(1\)"/);
 });
 
 test("Markdown image alt quotes stay escaped as attribute data", () => {
   const rendered = markdownInline()('![x" onerror="alert(1)](data:image/png;base64,AAAA)');
-  assert.match(rendered, /<img alt="x&amp;quot; onerror=&amp;quot;alert\\(1\\)" src=/);
-  assert.doesNotMatch(rendered, /<img[^>]*\\sonerror=/);
+  assert.match(rendered, /<img alt="x&quot; onerror=&quot;alert\(1\)" src=/);
+  assert.doesNotMatch(rendered, /<img[^>]*\sonerror=/);
 });
 
 test("Only base64 raster data images are rendered", () => {
@@ -42,9 +42,9 @@ test("Only base64 raster data images are rendered", () => {
 
 test("ordinary autolinks and Markdown links still render without nested anchors", () => {
   const inline = markdownInline();
-  assert.match(inline("Visit https://example.com"), /<a href="https:\\/\\/example\\.com"/);
+  assert.match(inline("Visit https://example.com"), /<a href="https:\/\/example\.com"/);
   const linked = inline("[https://example.com](https://example.com)");
-  assert.equal((linked.match(/<a\\b/g) || []).length, 1);
+  assert.equal((linked.match(/<a\b/g) || []).length, 1);
 });
 
 const logUse = async () => {};
@@ -111,7 +111,7 @@ test("nested import item schema enforces required content and object fields", as
     params: { name: "import_documents", arguments: { items: [{ title: "No body" }] } },
   }, "user-1", null);
   assert.equal(result.error.code, -32602);
-  assert.match(result.error.message, /items\\[0\\]\\.content wajib diisi/);
+  assert.match(result.error.message, /items\[0\]\.content wajib diisi/);
 });
 
 test("destructive MCP calls still require a boolean confirm field", async () => {
