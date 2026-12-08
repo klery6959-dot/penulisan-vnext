@@ -61,3 +61,23 @@ The `list_documents` and `search_documents` tools return a stable page object:
 ```
 
 Both tools default to 50 items, accept `limit` from 1 to 200 and a zero-based non-negative `offset`. Search pages are applied after ownership, project and section filtering; the result ordering is deterministic by update time and document ID. Consumers should continue until `has_more` is false.
+
+
+## Pembetulan sumber metadata MCP — 8 Disember 2026
+
+Pengesahan pemilikan melalui Plugin Creator menemui rekod plugin peribadi P.vnext:
+- Backend plugin ID: `plugin_asdk_app_6b17c2017c808191be87c70534539d91`
+- Skop: `USER`, discoverability: `PRIVATE`, versi pakej: `1.1.0`
+- Release aktif yang dilaporkan metadata plugin: `pluginrel_6b17c3918618819199986e27318f4585`
+
+Fail pakej yang boleh dibaca ialah `.app.json`, `.codex-plugin/plugin.json`, dan skill KLERY MOOD. Fail tersebut menyimpan metadata pakej/App binding, bukan definisi MCP tools.
+
+Sumber autoritatif definisi MCP ditemui dalam repository `klery6959-dot/penulisan-vnext`:
+- `supabase/functions/mcp/index.ts`: array `TOOLS` mengandungi nama, deskripsi, `props` (input schema), required fields, dan anotasi read-only/destructive; `INSTRUCTIONS` menetapkan arahan server.
+- `supabase/functions/mcp/mcp-http.mjs`: kaedah `initialize` memulangkan arahan server dan `tools/list` membina metadata MCP daripada array `TOOLS`.
+
+Semakan automatik sumber berbanding registry P.vnext aktif mendapati 47 nama tools pada sumber dan 47 pada connector; tiada nama hilang atau tambahan. Ini membetulkan pemerhatian terdahulu yang menyebut 35 tools.
+
+Punca isu pagination dikenal pasti: fungsi `list_documents` memanggil `paginateItems`, tetapi definisi `props` asal hanya mengiklankan `project_id` dan `section`. Maka klien MCP tidak dibenarkan menghantar `limit` atau `offset`. Ini ialah kekurangan dalam definisi metadata sumber, bukan bukti bahawa snapshot connector semata-mata stale. `search_documents` sudah mengiklankan kedua-dua medan tersebut.
+
+Pembetulan dicadangkan: tambah `limit` integer 1–200 dan `offset` integer minimum 0 pada schema `list_documents`, kemudian jalankan regression tests, Deno type-check dan CI. Selepas ujian lulus, semak saluran rasmi untuk mengemas kini snapshot tool metadata bagi aplikasi peribadi ini. Tiada pakej plugin, metadata OpenAI, atau deployment production diubah dalam audit ini.
