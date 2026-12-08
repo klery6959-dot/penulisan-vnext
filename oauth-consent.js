@@ -13,16 +13,18 @@
   function hide(id) { byId(id).classList.add("hidden"); }
   function setText(id, value) { byId(id).textContent = value == null ? "" : String(value); }
 
-  function showError(message) {
+  function showError(message, canRetry) {
     hide("loading");
     hide("success-panel");
     setText("error-message", message || "Ralat tidak diketahui.");
+    if (canRetry === false) hide("retry-button");
+    else show("retry-button");
     show("error-panel");
   }
 
   function setBusy(value, label) {
     busy = value;
-    ["login-button", "approve-button", "deny-button"].forEach(function (id) {
+    ["login-button", "approve-button", "deny-button", "retry-button"].forEach(function (id) {
       var button = byId(id);
       if (button) button.disabled = value;
     });
@@ -97,8 +99,8 @@
     hide("error-panel");
     try {
       var result = action === "approve"
-        ? await supabaseClient.auth.oauth.approveAuthorization(authorizationId)
-        : await supabaseClient.auth.oauth.denyAuthorization(authorizationId);
+        ? await supabaseClient.auth.oauth.approveAuthorization(authorizationId, { skipBrowserRedirect: true })
+        : await supabaseClient.auth.oauth.denyAuthorization(authorizationId, { skipBrowserRedirect: true });
       if (result.error) throw result.error;
       var redirectUrl = result.data && result.data.redirect_url;
       if (!redirectUrl) throw new Error("Supabase tidak memulangkan URL pengalihan yang sah.");
@@ -131,7 +133,7 @@
 
   async function boot() {
     if (!authorizationId) {
-      showError("Parameter authorization_id tiada. Buka halaman ini melalui proses sambungan OAuth yang sah.");
+      showError("Parameter authorization_id tiada. Buka halaman ini melalui proses sambungan OAuth yang sah.", false);
       return;
     }
     if (!window.supabase || !window.supabase.createClient) {
@@ -143,6 +145,14 @@
     byId("login-form").addEventListener("submit", handleLogin);
     byId("approve-button").addEventListener("click", function () { decide("approve"); });
     byId("deny-button").addEventListener("click", function () { decide("deny"); });
+    byId("retry-button").addEventListener("click", function () {
+      if (busy) return;
+      if (!authorizationId || !supabaseClient) {
+        window.location.reload();
+        return;
+      }
+      loadAuthorizationDetails();
+    });
     await loadAuthorizationDetails();
   }
 
