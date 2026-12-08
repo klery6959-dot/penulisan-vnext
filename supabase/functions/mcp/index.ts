@@ -530,7 +530,7 @@ const TOOLS: Tool[] = [
   {
     name: "list_documents", ro: true,
     description: "List chapters and notes of a story (title, section, words, preview, version, times) in reading order: chapters first, then notes by section. Optionally filter by section ('Bab' = chapters only). Use get_document for the full text. Order is the same as in the app: manual order (dragged in the app or set by reorder_documents) first, otherwise by creation time.",
-    props: { project_id: ID_P, section: SEC_P }, req: ["project_id"],
+    props: { project_id: ID_P, section: SEC_P, limit: { type: "integer", minimum: 1, maximum: 200, description: "Page size (default 50, maximum 200)" }, offset: { type: "integer", minimum: 0, description: "Zero-based result offset (default 0)" } }, req: ["project_id"],
     fn: async (a, uid) => {
       await project(a.project_id, uid);
       let ds = (await allDocs(a.project_id, uid)).sort(readOrder);
