@@ -279,3 +279,25 @@ A further transaction-scoped test invoked the actual production `capture_project
 
 #### Migration ledger update after CHG-002 — 8 December 2026
 Production now has **14 applied migrations**. CHG-002 added `20261208003613 — create_verify_project_snapshot_v1_rpc` and `20261208003746 — harden_snapshot_verification_checks`. After the rollback-based end-to-end test, production still contains `project_snapshots = 0` and `project_snapshot_items = 0`; no manuscript rows were changed.
+
+
+## 18. CHG-003 — PR #3 review and deployment gate — 8 December 2026
+
+### Code review
+- Reviewed PR #3 diff across `index.html`, two verification migrations, and the engine design note.
+- UI adds a per-completed-snapshot verification action that calls the authenticated read-only RPC; it does not invoke restore or mutate snapshot/source data.
+- Snapshot labels/results use escaped source values or static labels.
+- Production RPC privilege state rechecked: SECURITY INVOKER, STABLE; authenticated execute=true, PUBLIC/anon/service_role execute=false.
+- Production capture-to-verify test passed for 294 ephemeral items (1 project, 38 sections, 255 documents); a modified document payload was detected. Transaction rolled back; persistent snapshot tables remain empty.
+- No blocking code defect identified in static review. GitHub review COMMENT posted (review id 6232220926). Browser/runtime acceptance remains outstanding because preview did not build.
+
+### Netlify deployment blocker
+- Netlify site: `assenik` (`https://assenik.netlify.app`).
+- Current published deploy remains commit `3e8a996455f9b754ac290eeb8c1a0f7087196408`, state READY.
+- PR #3 Deploy Preview `6b1751ba5b511abe710b1c9e` failed before build. Netlify error: `Build blocked: Unrecognized Git contributor. This plan allows only verified account members to push to private repos.`
+- Deploy metadata confirms `strict_contributor_verification_failure=true`. This is an account/team authorization gate, not an application build diagnostic.
+- Netlify connector has no available action to associate/verify a Git contributor or trigger a new deployment.
+- PR #3 remains OPEN + DRAFT + UNMERGED. Its description records the blocker and prohibits merging until a fresh preview succeeds. A formal review comment records findings.
+
+### Required external action
+The Netlify team owner must resolve contributor authorization for GitHub identity `klery6959-dot` in Netlify team/site access settings. After that, a new commit on the PR branch must trigger a fresh Deploy Preview. Complete browser acceptance before merging and allowing the production deploy.
