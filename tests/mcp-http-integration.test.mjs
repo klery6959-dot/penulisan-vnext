@@ -184,6 +184,7 @@ test("JSON-RPC tools/list advertises the confirmation argument and destructive a
   assert.equal(destructive.inputSchema.properties.confirm.type, "boolean");
   assert.equal(destructive.annotations.destructiveHint, true);
   assert.equal(destructive.annotations.readOnlyHint, false);
+  assert.ok(destructive.inputSchema.required.includes("confirm"));
 });
 
 test("JSON-RPC notifications still return HTTP 202 with no response body", async () => {
