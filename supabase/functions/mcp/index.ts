@@ -752,8 +752,8 @@ const manual = (base: string) => [
 ].join("\n");
 const text = (value: string) => new Response(value, { headers: { ...CORS, "Content-Type": "text/plain; charset=utf-8" } });
 
-const handle = createMcpProtocolHandler({ tools: TOOLS, logUse, instructions: INSTRUCTIONS, accessError: toolAccessError });
-const direct = createDirectToolExecutor({ tools: TOOLS, logUse, json, accessError: toolAccessError });
+const handle = createMcpProtocolHandler({ tools: TOOLS, logUse, instructions: INSTRUCTIONS });
+const direct = createDirectToolExecutor({ tools: TOOLS, logUse, json });
 const requestHandler = createMcpHttpHandler({
   tools: TOOLS,
   handle,
