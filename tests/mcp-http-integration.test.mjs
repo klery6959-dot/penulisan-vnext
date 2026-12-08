@@ -74,6 +74,23 @@ const post = (body) => new Request("https://example.test/mcp", {
   body: JSON.stringify(body),
 });
 const get = (query) => new Request("https://example.test/mcp?" + query, { method: "GET" });
+const streamGet = () => new Request("https://example.test/mcp", {
+  method: "GET",
+  headers: { Accept: "text/event-stream" },
+});
+
+test("MCP Streamable HTTP GET event-stream probe returns 405 instead of the plain-text manual page", async () => {
+  const response = await handler(streamGet());
+  assert.equal(response.status, 405);
+  assert.equal(response.headers.get("Allow"), "POST, OPTIONS");
+  assert.equal(await response.text(), "");
+});
+
+test("ordinary manual GET remains available when the client does not request an event stream", async () => {
+  const response = await handler(new Request("https://example.test/mcp", { method: "GET" }));
+  assert.equal(response.status, 200);
+  assert.equal(await response.text(), "MCP manual");
+});
 
 test("HTTP GET reaches a read-only tool and returns its result", async () => {
   calls.length = 0;
