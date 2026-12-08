@@ -6,6 +6,24 @@ export function extractMcpToken(request, url = new URL(request.url)) {
     (request.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
 }
 
+/** Preserve the legacy direct-GET query coercion rules for scalar and comma-list arguments. */
+export function coerceToolQuery(tool, searchParams) {
+  const skip = new Set(["key", "token", "do", "confirm"]);
+  const args = {};
+  for (const [key, value] of searchParams) {
+    if (skip.has(key)) continue;
+    const type = tool?.props?.[key]?.type;
+    args[key] = type === "boolean"
+      ? /^(1|true|yes)$/i.test(value)
+      : type === "number"
+      ? Number(value)
+      : type === "array"
+      ? value.split(",").map((item) => item.trim()).filter(Boolean)
+      : value;
+  }
+  return args;
+}
+
 /**
  * Builds the MCP JSON-RPC message handler. This is the same protocol path used
  * by the production HTTP endpoint and is dependency-injected for integration tests.
