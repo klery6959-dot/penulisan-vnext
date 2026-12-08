@@ -28,14 +28,14 @@ export function coerceToolQuery(tool, searchParams) {
 }
 
 /** Validate runtime arguments against the tool's advertised JSON schema. */
-export function validateToolArguments(tool, args, { requireConfirm = false } = {}) {
+export function validateToolArguments(tool, args, { allowConfirm = false, requireConfirm = false } = {}) {
   const properties = tool?.props ?? {};
   const required = [...(tool?.req ?? [])];
   const rootProperties = { ...properties };
-  if (requireConfirm) {
+  if (allowConfirm || requireConfirm) {
     rootProperties.confirm = { type: "boolean", description: "Explicit confirmation for a destructive action." };
-    required.push("confirm");
   }
+  if (requireConfirm) required.push("confirm");
   const errors = [];
   const schema = { type: "object", properties: rootProperties, required };
 
@@ -145,7 +145,7 @@ export function createMcpProtocolHandler({ tools, logUse, instructions, accessEr
           return { jsonrpc: "2.0", id: message.id, error: { code: -32602, message: "Tool tidak wujud" } };
         }
         const suppliedArgs = message.params?.arguments ?? {};
-        const validationError = validateToolArguments(tool, suppliedArgs, { requireConfirm: !!tool.destructive });
+        const validationError = validateToolArguments(tool, suppliedArgs, { allowConfirm: !!tool.destructive });
         if (validationError) {
           return { jsonrpc: "2.0", id: message.id, error: { code: -32602, message: validationError } };
         }
