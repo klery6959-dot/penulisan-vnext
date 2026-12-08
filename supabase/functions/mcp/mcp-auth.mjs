@@ -1,9 +1,6 @@
 /**
- * Verify a Supabase OAuth access token for the MCP endpoint.
- *
- * getClaims() verifies JWT signature and expiry. We additionally require a
- * live Auth session row so a signed-out/revoked session cannot keep using an
- * otherwise-unexpired access token.
+ * Verify a Supabase OAuth access token and its live Auth session.
+ * A valid signature alone is insufficient after the user signs out.
  */
 export async function authenticateOAuthBearer({
   request,
@@ -11,11 +8,10 @@ export async function authenticateOAuthBearer({
   baseUrl,
   nowSeconds = () => Math.floor(Date.now() / 1000),
 }) {
-  // An explicit API key is a separate credential transport; never reinterpret it as OAuth.
   if (request.headers.get("x-api-key")) return null;
 
   const token = (request.headers.get("authorization") || "")
-    .match(/^Bearer\\s+(.+)$/i)?.[1] ?? null;
+    .match(/^Bearer\s+(.+)$/i)?.[1] ?? null;
   if (!token) return null;
 
   try {
@@ -23,7 +19,7 @@ export async function authenticateOAuthBearer({
     const claims = data?.claims;
     if (error || !claims || typeof claims !== "object") return null;
 
-    const issuer = String(baseUrl || "").replace(/\\/+$/, "") + "/auth/v1";
+    const issuer = String(baseUrl || "").replace(/\/+$/, "") + "/auth/v1";
     const audience = claims.aud;
     const audienceOk = audience === "authenticated" ||
       (Array.isArray(audience) && audience.includes("authenticated"));
@@ -55,8 +51,6 @@ export async function authenticateOAuthBearer({
       !sessionIdOk
     ) return null;
 
-    // Supabase removes auth.sessions rows on sign-out. Fail closed on missing
-    // sessions, ownership mismatch, expired not_after, or RPC/database errors.
     const session = await db.rpc("is_mcp_auth_session_active", {
       p_session_id: sessionId,
       p_user_id: userId,
@@ -65,7 +59,6 @@ export async function authenticateOAuthBearer({
 
     return { uid: userId, tid: null };
   } catch {
-    // Invalid, expired, revoked, or unverifiable tokens fail closed.
     return null;
   }
 }
