@@ -16,6 +16,7 @@
   function showError(message, canRetry) {
     hide("loading");
     hide("success-panel");
+    hide("consent-panel");
     setText("error-message", message || "Ralat tidak diketahui.");
     if (canRetry === false) hide("retry-button");
     else show("retry-button");
@@ -132,6 +133,15 @@
   }
 
   async function boot() {
+    byId("retry-button").addEventListener("click", function () {
+      if (busy) return;
+      if (!authorizationId || !supabaseClient) {
+        window.location.reload();
+        return;
+      }
+      loadAuthorizationDetails();
+    });
+
     if (!authorizationId) {
       showError("Parameter authorization_id tiada. Buka halaman ini melalui proses sambungan OAuth yang sah.", false);
       return;
@@ -145,14 +155,6 @@
     byId("login-form").addEventListener("submit", handleLogin);
     byId("approve-button").addEventListener("click", function () { decide("approve"); });
     byId("deny-button").addEventListener("click", function () { decide("deny"); });
-    byId("retry-button").addEventListener("click", function () {
-      if (busy) return;
-      if (!authorizationId || !supabaseClient) {
-        window.location.reload();
-        return;
-      }
-      loadAuthorizationDetails();
-    });
     await loadAuthorizationDetails();
   }
 
