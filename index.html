@@ -136,6 +136,7 @@ html:not(.fx) #fab:active{transform:scale(.97)}
 #sh.snapshot .snap-check p{margin:0;font-size:13px;line-height:1.45;color:var(--mut)}
 #sh.snapshot .snap-primary{height:48px;justify-content:center;background:var(--fg);color:var(--card);border-radius:999px;font-weight:800;margin:8px 0 14px}
 #sh.snapshot button:disabled{opacity:.48;cursor:not-allowed}
+#sh.snapshot .snap-verify{margin-top:9px;min-height:36px;padding:7px 13px;border:1px solid var(--bd);border-radius:999px;font-size:12px;font-weight:800}
 #sh.snapshot .snap-section{font-size:12px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--mut);padding:8px 4px}
 #sh.snapshot .snap-row{border:1px solid var(--bd);border-radius:15px;padding:12px;margin:8px 0}
 #sh.snapshot .snap-row strong{display:block;font-size:14px;line-height:1.4;overflow-wrap:anywhere}
@@ -722,7 +723,7 @@ async function logout(){
   USER=null;DB={p:[]};cur=curD=null;location.replace(location.pathname);location.reload();
 }
 /* Project Snapshot v1 — UI + sync gate */
-var SNAP={projectId:null,busy:false,message:"",error:false};
+var SNAP={projectId:null,busy:false,message:"",error:false,verifyBusyId:null,verifyResults:{}};
 function snapDate(v){if(!v)return"—";var d=new Date(v);return isNaN(d.getTime())?"—":d.toLocaleString("ms-MY",{day:"numeric",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit"})}
 function snapStatus(v){return v==="completed"?"Selesai":v==="building"?"Sedang dibina":v==="failed"?"Gagal":v||"Tidak diketahui"}
 function snapListMarkup(rows){
@@ -730,7 +731,10 @@ function snapListMarkup(rows){
   return rows.map(function(x){
     var counts=(Number(x.section_count)||0)+" bahagian · "+(Number(x.document_count)||0)+" dokumen";
     var title=x.source_project_name||"Snapshot tanpa nama";
-    return '<div class="snap-row"><strong>'+esc(title)+'</strong><div class="snap-meta">'+esc(snapDate(x.captured_at||x.created_at))+'<br>'+esc(counts)+' · v'+esc(x.format_version||1)+'</div><span class="snap-status">'+esc(snapStatus(x.status))+'</span>'+(x.status==="completed"&&x.manifest_sha256?'<div class="snap-meta">SHA-256: '+esc(String(x.manifest_sha256).slice(0,16))+'…</div>':'')+(x.error?'<div class="snap-meta snap-error">'+esc(x.error)+'</div>':'')+'</div>';
+    var vr=SNAP.verifyResults&&SNAP.verifyResults[x.id];
+    var verifyButton=x.status==="completed"?'<button class="snap-verify" data-snap-verify="'+esc(x.id)+'" '+(SNAP.verifyBusyId===x.id?'disabled':'')+'>'+(SNAP.verifyBusyId===x.id?'Memeriksa integriti…':'Sahkan integriti')+'</button>':'';
+    var verifyResult=vr?'<div class="snap-meta '+(vr.valid===true?'':'snap-error')+'">'+(vr.valid===true?'✓ Integriti disahkan':'⚠ Integriti gagal — snapshot jangan digunakan untuk pemulihan')+'</div>':'';
+    return '<div class="snap-row"><strong>'+esc(title)+'</strong><div class="snap-meta">'+esc(snapDate(x.captured_at||x.created_at))+'<br>'+esc(counts)+' · v'+esc(x.format_version||1)+'</div><span class="snap-status">'+esc(snapStatus(x.status))+'</span>'+verifyButton+verifyResult+(x.status==="completed"&&x.manifest_sha256?'<div class="snap-meta">SHA-256: '+esc(String(x.manifest_sha256).slice(0,16))+'…</div>':'')+(x.error?'<div class="snap-meta snap-error">'+esc(x.error)+'</div>':'')+'</div>';
   }).join("");
 }
 function snapRender(rows){
@@ -752,7 +756,7 @@ async function snapFetch(){
 }
 async function snapshotSheet(pid){
   if(!sb||!USER){toast("Log masuk diperlukan");return}
-  SNAP={projectId:pid||null,busy:false,message:"",error:false};
+  SNAP={projectId:pid||null,busy:false,message:"",error:false,verifyBusyId:null,verifyResults:{}};
   var queued=Object.keys(QQ.u||{}).length+(QQ.x||[]).length;
   SNAP.message="Semakan awal: "+(navigator.onLine?"internet tersedia":"offline")+" · "+queued+" perubahan menunggu sync."+(window.SYERR?" Ralat sync terakhir: "+window.SYERR:"")+" Pemeriksaan akhir dibuat sebelum snapshot.";
   SNAP.error=!navigator.onLine||!!window.SYERR;snapRender(null);
@@ -790,10 +794,120 @@ async function createProjectSnapshot(){
   SNAP.busy=false;
   try{var rows=await snapFetch();snapRender(rows)}catch(e){snapRender([])}
 }
+async function verifyProjectSnapshot(snapshotId){
+  if(!sb||!USER){SNAP.message="Log masuk diperlukan untuk mengesahkan snapshot.";SNAP.error=true;try{snapRender(await snapFetch())}catch(e){snapRender([])}return}
+  if(!navigator.onLine){SNAP.message="Pengesahan memerlukan sambungan internet.";SNAP.error=true;try{snapRender(await snapFetch())}catch(e){snapRender([])}return}
+  if(SNAP.verifyBusyId)return;
+  SNAP.verifyBusyId=snapshotId;SNAP.message="Mengira semula checksum dan memeriksa struktur snapshot…";SNAP.error=false;
+  try{
+    snapRender(await snapFetch());
+    var r=await sb.rpc("verify_project_snapshot_v1",{p_snapshot_id:snapshotId});
+    if(r.error)throw r.error;
+    var result=r.data||{};
+    SNAP.verifyResults[snapshotId]=result;
+    if(result.valid===true){
+      var counts=result.counts||{};
+      SNAP.message="Pengesahan lulus · "+(counts.items||0)+" item diperiksa · SHA-256 manifest sepadan.";
+      SNAP.error=false;
+    }else{
+      SNAP.message="Pengesahan gagal. Snapshot ini tidak patut digunakan untuk pemulihan sehingga isu integriti disiasat.";
+      SNAP.error=true;
+    }
+  }catch(e){
+    SNAP.message=e&&e.message?e.message:String(e);SNAP.error=true;
+  }finally{
+    SNAP.verifyBusyId=null;
+    try{snapRender(await snapFetch())}catch(e){snapRender([])}
+  }
+}
 $("sh").addEventListener("click",function(e){
   if(e.target.closest("[data-snap-close]")){closeAll();return}
   if(e.target.closest("[data-snap-refresh]")){snapshotSheet(SNAP.projectId);return}
   if(e.target.closest("[data-snap-create]")){createProjectSnapshot();return}
+  var verify=e.target.closest("[data-snap-verify]");
+  if(verify){verifyProjectSnapshot(verify.getAttribute("data-snap-verify"));return}
+});
+/* Document Snapshot v1 */
+var DSNAP={documentId:null,projectId:null,busy:false,message:"",error:false,verifyBusyId:null,verifyResults:{}};
+function docSnapListMarkup(rows){
+  if(!rows||!rows.length)return '<div class="snap-empty">Belum ada snapshot dokumen untuk paparan ini.</div>';
+  return rows.map(function(x){
+    var title=stripSec(x.source_document_title||"Dokumen tanpa tajuk");
+    var vr=DSNAP.verifyResults&&DSNAP.verifyResults[x.id];
+    var verifyButton=x.status==="completed"?'<button class="snap-verify" data-dsnap-verify="'+esc(x.id)+'" '+(DSNAP.verifyBusyId===x.id?'disabled':'')+'>'+(DSNAP.verifyBusyId===x.id?'Memeriksa integriti…':'Sahkan integriti')+'</button>':'';
+    var verifyResult=vr?'<div class="snap-meta '+(vr.valid===true?'':'snap-error')+'">'+(vr.valid===true?'✓ Integriti disahkan':'⚠ Integriti gagal — snapshot jangan digunakan')+'</div>':'';
+    return '<div class="snap-row"><strong>'+esc(title)+'</strong><div class="snap-meta">'+esc(x.source_project_name||"Cerita dipadam")+(x.source_section_name?' · '+esc(x.source_section_name):'')+'<br>'+esc(snapDate(x.captured_at||x.created_at))+' · versi dokumen '+esc(x.document_version||1)+'</div><span class="snap-status">'+esc(snapStatus(x.status))+'</span>'+verifyButton+verifyResult+'<div class="snap-meta">SHA-256: '+esc(String(x.payload_sha256||"").slice(0,16))+'…</div></div>';
+  }).join("");
+}
+function docSnapRender(rows){
+  var d=DSNAP.documentId&&cur&&cur.id===DSNAP.projectId?cur.d.filter(function(x){return x.id===DSNAP.documentId})[0]:null;
+  var create=d?'<button class="snap-primary" data-dsnap-create '+(DSNAP.busy||!navigator.onLine?'disabled':'')+'>'+(DSNAP.busy?'Sedang memproses…':!navigator.onLine?'Perlu sambungan internet':'＋ Cipta Snapshot Dokumen')+'</button>':'';
+  var status=DSNAP.message?'<div class="snap-check"><strong>'+(DSNAP.error?'Perlu perhatian':'Status penyegerakan')+'</strong><p class="'+(DSNAP.error?'snap-error':'')+'">'+esc(DSNAP.message)+'</p></div>':'';
+  var note=d?'Snapshot menyimpan kandungan Markdown dan metadata dokumen ini sahaja. Dokumen asal tidak diubah.':DSNAP.documentId?'Dokumen asal tidak tersedia dalam senarai semasa. Snapshot sedia ada masih boleh disahkan.':'Senarai snapshot semua dokumen. Snapshot kekal tersedia walaupun dokumen atau cerita asal dipadam.';
+  var sh=$("sh");sh.className='snapshot';
+  sh.innerHTML='<div class="gr"></div><div class="snap-head"><div class="snap-title">Document Snapshot</div><button class="snap-close" data-dsnap-close aria-label="Tutup">✕</button></div><div class="snap-note">'+esc(note)+'</div>'+status+create+'<div class="snap-section">'+(DSNAP.documentId?'Snapshot dokumen ini':'Semua snapshot dokumen')+'</div><div id="dsnapRows">'+(rows===null?'<div class="snap-empty">Memuatkan senarai…</div>':docSnapListMarkup(rows))+'</div><button data-dsnap-refresh '+(DSNAP.busy?'disabled':'')+'>Segarkan senarai</button>';
+  $("ov").classList.remove("hide");
+}
+async function docSnapFetch(){
+  var q=sb.from("document_snapshots").select("id,source_document_id,source_project_id,source_project_name,source_document_title,source_section_name,status,format_version,document_version,captured_at,created_at,payload_sha256,manifest_sha256").order("created_at",{ascending:false}).limit(50);
+  if(DSNAP.documentId)q=q.eq("source_document_id",DSNAP.documentId);
+  if(DSNAP.projectId)q=q.eq("source_project_id",DSNAP.projectId);
+  var r=await q;if(r.error)throw r.error;return r.data||[];
+}
+async function documentSnapshotSheet(documentId){
+  if(!sb||!USER){toast("Log masuk diperlukan");return}
+  var local= documentId&&cur?cur.d.filter(function(x){return x.id===documentId})[0]:null;
+  DSNAP={documentId:documentId||null,projectId:documentId&&cur?cur.id:null,busy:false,message:"",error:false,verifyBusyId:null,verifyResults:{}};
+  var queued=Object.keys(QQ.u||{}).length+(QQ.x||[]).length;
+  DSNAP.message="Semakan awal: "+(navigator.onLine?"internet tersedia":"offline")+" · "+queued+" perubahan menunggu sync.";
+  DSNAP.error=!navigator.onLine;
+  if(documentId&&!local){DSNAP.message="Dokumen tidak ditemui dalam cerita yang sedang dibuka. Snapshot sedia ada masih boleh dilihat jika ID ini dimiliki.";DSNAP.error=true}
+  docSnapRender(null);
+  try{var rows=await docSnapFetch();docSnapRender(rows)}catch(e){DSNAP.message="Gagal memuatkan snapshot dokumen: "+(e.message||e);DSNAP.error=true;docSnapRender([])}
+}
+async function createDocumentSnapshot(){
+  var did=DSNAP.documentId,pid=DSNAP.projectId;
+  var local=did&&cur&&cur.id===pid?cur.d.filter(function(x){return x.id===did})[0]:null;
+  if(!local||DSNAP.busy)return;
+  DSNAP.busy=true;DSNAP.error=false;DSNAP.message="Memeriksa sambungan dan menyegerakkan dokumen…";docSnapRender(null);
+  try{
+    if(!navigator.onLine)throw new Error("Tiada internet. Sambung ke internet sebelum membuat snapshot.");
+    if(!sb||!USER)throw new Error("Sesi log masuk tidak tersedia.");
+    var drained=await snapshotDrainQueue();
+    if(!drained)throw new Error(window.SYERR||"Masih ada perubahan yang belum disegerakkan. Snapshot dibatalkan.");
+    if(pending())throw new Error("Masih ada perubahan dalam barisan sync. Snapshot dibatalkan.");
+    DSNAP.message="Sync bersih. Meminta pangkalan data membina snapshot dokumen…";docSnapRender(null);
+    var r=await sb.rpc("capture_document_snapshot_v1",{p_document_id:did});
+    if(r.error)throw r.error;
+    var d=r.data||{};
+    DSNAP.message="Snapshot dokumen berjaya dicipta · versi "+(d.document_version||1)+" · SHA-256 "+String(d.payload_sha256||"").slice(0,16)+"…";
+    DSNAP.error=false;
+    var rows=await docSnapFetch();DSNAP.busy=false;docSnapRender(rows);toast("Snapshot dokumen berjaya dicipta");return;
+  }catch(e){DSNAP.message=e&&e.message?e.message:String(e);DSNAP.error=true}
+  DSNAP.busy=false;
+  try{docSnapRender(await docSnapFetch())}catch(e){docSnapRender([])}
+}
+async function verifyDocumentSnapshot(snapshotId){
+  if(!sb||!USER){DSNAP.message="Log masuk diperlukan untuk mengesahkan snapshot.";DSNAP.error=true;try{docSnapRender(await docSnapFetch())}catch(e){docSnapRender([])}return}
+  if(!navigator.onLine){DSNAP.message="Pengesahan memerlukan sambungan internet.";DSNAP.error=true;try{docSnapRender(await docSnapFetch())}catch(e){docSnapRender([])}return}
+  if(DSNAP.verifyBusyId)return;
+  DSNAP.verifyBusyId=snapshotId;DSNAP.message="Mengira semula checksum dan memeriksa metadata snapshot dokumen…";DSNAP.error=false;
+  try{
+    docSnapRender(await docSnapFetch());
+    var r=await sb.rpc("verify_document_snapshot_v1",{p_snapshot_id:snapshotId});
+    if(r.error)throw r.error;
+    var result=r.data||{};DSNAP.verifyResults[snapshotId]=result;
+    if(result.valid===true){DSNAP.message="Pengesahan lulus · payload dan manifest SHA-256 sepadan.";DSNAP.error=false}
+    else{DSNAP.message="Pengesahan gagal. Snapshot dokumen ini tidak patut dianggap sah.";DSNAP.error=true}
+  }catch(e){DSNAP.message=e&&e.message?e.message:String(e);DSNAP.error=true}
+  finally{DSNAP.verifyBusyId=null;try{docSnapRender(await docSnapFetch())}catch(e){docSnapRender([])}}
+}
+$("sh").addEventListener("click",function(e){
+  if(e.target.closest("[data-dsnap-close]")){closeAll();return}
+  if(e.target.closest("[data-dsnap-refresh]")){documentSnapshotSheet(DSNAP.documentId);return}
+  if(e.target.closest("[data-dsnap-create]")){createDocumentSnapshot();return}
+  var verify=e.target.closest("[data-dsnap-verify]");
+  if(verify){verifyDocumentSnapshot(verify.getAttribute("data-dsnap-verify"));return}
 });
 function tkGen(){return Array.from(crypto.getRandomValues(new Uint8Array(24))).map(function(b){return ("0"+b.toString(16)).slice(-2)}).join("")}
 async function tkCreate(label,days){var tk=tkGen(),row={token:tk,label:label};if(days)row.expires_at=new Date(Date.now()+days*864e5).toISOString();
@@ -1036,6 +1150,7 @@ $("lb").addEventListener("click",function(e){
     var P=!!cur,arr=P?cur.d:DB.p,it=arr.filter(function(x){return x.id===m.dataset.m})[0];if(!it)return;
     var items=[];
     if(P)items.push({t:"Salin Markdown",fn:function(){if(navigator.clipboard)navigator.clipboard.writeText(it.text).then(function(){toast("Disalin")})}});
+    if(P)items.push({t:"Document Snapshot",fn:function(){documentSnapshotSheet(it.id)}});
     if(P)items.push({t:"Eksport fail",v:".md",fn:function(){exportDoc(it)}});
     else items.push({t:"Namakan semula",fn:function(){ask("Namakan semula",it.name,"Simpan",function(v){it.name=v;mark("p",it.id);renderList()})}});
     if(!P)items.push({t:"Eksport cerita",v:".zip",fn:function(){exportProject(it)}});
@@ -1057,7 +1172,7 @@ $("lMore").addEventListener("click",function(){
   var imp={t:"Import fail",v:".md .txt .zip",fn:function(){$("file").click()}};
   var ord=[{t:"Susun urutan",fn:function(){reord=true;renderList()}}];
   if(ORD[ordKey()]||sorted().some(function(x){return x.pos!=null}))ord.push({t:"Reset urutan bab",fn:function(){var PR=!!cur;sorted().forEach(function(x){if(x.pos!=null){x.pos=null;mark(PR?"dp":"pp",x.id)}});delete ORD[ordKey()];saveOrd();renderList();toast("Urutan automatik")}});
-  if(!cur){sheet("Pilihan",[{t:"Cari",fn:searchSheet},...ord,imp,{t:"Eksport semua",v:".zip",fn:exportAll},{t:"Semua snapshot",fn:function(){snapshotSheet(null)}},{t:"Tong sampah",fn:trashSheet},{t:"Sambungan AI",fn:aiSheet},thm,{t:"Log keluar",fn:logout}]);return}
+  if(!cur){sheet("Pilihan",[{t:"Cari",fn:searchSheet},...ord,imp,{t:"Eksport semua",v:".zip",fn:exportAll},{t:"Semua snapshot",fn:function(){snapshotSheet(null)}},{t:"Semua snapshot dokumen",fn:function(){documentSnapshotSheet(null)}},{t:"Tong sampah",fn:trashSheet},{t:"Sambungan AI",fn:aiSheet},thm,{t:"Log keluar",fn:logout}]);return}
   var p=cur;
   sheet(p.name,[
     {t:"Namakan semula cerita",fn:function(){ask("Namakan semula",p.name,"Simpan",function(v){p.name=v;mark("p",p.id);renderList()})}},

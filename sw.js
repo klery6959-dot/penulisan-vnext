@@ -1,7 +1,7 @@
 // Service worker: app dibuka serta-merta dari cache (boleh guna offline),
 // dan fail app dikemas kini di belakang tabir bila ada internet.
 // Butang Segarkan dalam app memaksa semakan versi baharu serta-merta.
-const VERSION = "penulisan-v23-snapshot1";
+const VERSION = "penulisan-v23-snapshot2";
 const FILES = ["./", "./index.html", "./manifest.json", "./fx.js", "./icon-192.png", "./icon-512.png", "./icon-maskable-512.png"];
 
 self.addEventListener("install", (e) => {
