@@ -1,5 +1,6 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { buildDocumentReadResult } from "./document-result.mjs";
+import { toolAccessError } from "./security-guards.mjs";
 
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 const CORS = {
@@ -741,19 +742,32 @@ async function handle(m: any, uid: string, tid: string | null) {
       return ok({
         tools: TOOLS.map((t) => ({
           name: t.name, description: t.description,
-          inputSchema: { type: "object", properties: t.props, required: t.req },
+          inputSchema: {
+            type: "object",
+            properties: {
+              ...t.props,
+              ...(t.destructive ? { confirm: { type: "boolean", description: "Required: true only after the user explicitly confirms this destructive action." } } : {}),
+            },
+            required: t.req,
+          },
           annotations: { readOnlyHint: !!t.ro, destructiveHint: !!t.destructive },
         })),
       });
     case "tools/call": {
       const t = TOOLS.find((x) => x.name === m.params?.name);
       if (!t) return { jsonrpc: "2.0", id: m.id, error: { code: -32602, message: "Tool tidak wujud" } };
+      const suppliedArgs = m.params?.arguments || {};
+      const confirmed = suppliedArgs.confirm === true;
+      const args = { ...suppliedArgs };
+      delete args.confirm;
+      const accessError = toolAccessError(t, "mcp", confirmed);
+      if (accessError) return { jsonrpc: "2.0", id: m.id, error: { code: -32002, message: accessError } };
       try {
-        const out = await t.fn(m.params?.arguments || {}, uid);
-        await logUse(uid, tid, t, m.params?.arguments, true);
+        const out = await t.fn(args, uid);
+        await logUse(uid, tid, t, args, true);
         return ok({ content: [{ type: "text", text: JSON.stringify(out, null, 2) }] });
       } catch (e) {
-        await logUse(uid, tid, t, m.params?.arguments, false, (e as Error).message);
+        await logUse(uid, tid, t, args, false, (e as Error).message);
         return ok({ content: [{ type: "text", text: "Ralat: " + (e as Error).message }], isError: true });
       }
     }
@@ -789,7 +803,8 @@ const text = (s: string) => new Response(s, { headers: { ...CORS, "Content-Type"
 async function direct(name: string, args: any, uid: string, confirm: boolean, tid: string | null) {
   const t = TOOLS.find((x) => x.name === name);
   if (!t) return json({ ok: false, error: "Tindakan tidak wujud: " + name, tindakan: TOOLS.map((x) => x.name) }, 404);
-  if (t.destructive && !confirm) return json({ ok: false, needs_confirmation: true, error: "Tindakan ini memadam atau mengubah banyak data. Tanya pengguna dahulu; jika setuju, ulang dengan confirm=yes." }, 409);
+  const accessError = toolAccessError(t, "post", confirm);
+  if (accessError) return json({ ok: false, needs_confirmation: !!t.destructive && !confirm, error: accessError }, t.destructive && !confirm ? 409 : 405);
   try {
     const out = await t.fn(args || {}, uid);
     await logUse(uid, tid, t, args, true);
@@ -825,7 +840,7 @@ Deno.serve(async (req) => {
     // Kunci tidak pernah dipantul dalam hasil; panduan hanya guna pemegang tempat.
     if (!name) return text(manual(`${url.origin}${url.pathname}?key=KUNCI_ANDA`));
     const t = TOOLS.find((x) => x.name === name);
-    if (t?.destructive) return json({ ok: false, error: "Tindakan memadam hanya melalui POST (JSON {\"tool\",\"args\",\"confirm\":true})." }, 405);
+    if (t && !t.ro) return json({ ok: false, error: "GET hanya dibenarkan untuk tindakan baca sahaja. Gunakan POST untuk semua perubahan." }, 405);
     return direct(name, t ? coerce(t, url.searchParams) : {}, uid, false, tid);
   }
 
