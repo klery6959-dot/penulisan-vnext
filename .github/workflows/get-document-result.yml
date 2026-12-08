@@ -6,12 +6,14 @@ on:
       - "supabase/functions/mcp/**"
       - "tests/get-document-result.test.mjs"
       - "tests/mcp-security-guards.test.mjs"
+      - "tests/mcp-http-integration.test.mjs"
       - ".github/workflows/get-document-result.yml"
   pull_request:
     paths:
       - "supabase/functions/mcp/**"
       - "tests/get-document-result.test.mjs"
       - "tests/mcp-security-guards.test.mjs"
+      - "tests/mcp-http-integration.test.mjs"
       - ".github/workflows/get-document-result.yml"
 
 jobs:
