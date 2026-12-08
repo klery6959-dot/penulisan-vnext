@@ -9,6 +9,7 @@ on:
       - "tests/mcp-http-integration.test.mjs"
       - "tests/mcp-tool-registry-compat.test.mjs"
       - "tests/mcp-client-smoke.test.mjs"
+      - "tests/story-projek-bridge-compat.test.mjs"
       - ".github/workflows/get-document-result.yml"
   pull_request:
     paths:
@@ -18,6 +19,7 @@ on:
       - "tests/mcp-http-integration.test.mjs"
       - "tests/mcp-tool-registry-compat.test.mjs"
       - "tests/mcp-client-smoke.test.mjs"
+      - "tests/story-projek-bridge-compat.test.mjs"
       - ".github/workflows/get-document-result.yml"
 
 jobs:
