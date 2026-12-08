@@ -8,6 +8,7 @@ const CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, content-type, mcp-session-id, mcp-protocol-version, x-client-info, apikey, x-api-key",
   "Access-Control-Allow-Methods": "POST, GET, DELETE, OPTIONS",
+  "Access-Control-Expose-Headers": "WWW-Authenticate",
 };
 
 /* ---- peraturan sama seperti app (index.html) ---- */
