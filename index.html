@@ -840,27 +840,36 @@ async function oauthHandleCallback(){
   }
 }
 async function oauthAccessToken(forceRefresh){
-  if(!USER||!oauthClientId())return null;
+  if(!USER)throw new Error("OAuth: akaun Story Projek belum log masuk.");
+  var clientId=oauthClientId();
+  if(!clientId)throw new Error("OAuth: Client ID belum ditetapkan.");
   var key="mcp-oauth:"+USER,saved=null;
-  try{saved=await idbGet(key)}catch(e){}
-  if(!saved||!saved.refresh_token)return null;
+  try{saved=await idbGet(key)}catch(e){throw new Error("OAuth storage: gagal membaca token ("+(e&&e.message||"IndexedDB")+")")}
+  if(!saved||!saved.refresh_token)throw new Error("OAuth: refresh token tiada pada peranti. Sambung semula OAuth.");
   if(!forceRefresh&&saved.access_token&&Number(saved.expires_at)>Date.now()+60000)return saved.access_token;
   var response;
-  try{response=await fetch(SB_URL+"/auth/v1/oauth/token",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded","Accept":"application/json"},body:new URLSearchParams({grant_type:"refresh_token",refresh_token:saved.refresh_token,client_id:oauthClientId()})})}catch(e){return null}
+  try{response=await fetch(SB_URL+"/auth/v1/oauth/token",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded","Accept":"application/json"},body:new URLSearchParams({grant_type:"refresh_token",refresh_token:saved.refresh_token,client_id:clientId})})}
+  catch(e){throw new Error("OAuth refresh network: "+(e&&e.message||"permintaan gagal"))}
   var data=await response.json().catch(function(){return {}});
   if(!response.ok||!data.access_token){
-    if(response.status===400||response.status===401)await idbDel(key);
-    return null;
+    if(response.status===400||response.status===401){try{await idbDel(key)}catch(e){}}
+    var detail=data.error_description||data.msg||data.error||data.message||response.statusText||"respons token tidak sah";
+    throw new Error("OAuth refresh HTTP "+response.status+": "+String(detail).slice(0,160));
   }
-  var updated={access_token:data.access_token,refresh_token:data.refresh_token||saved.refresh_token,expires_at:Date.now()+Math.max(60,Number(data.expires_in)||3600)*1000,client_id:oauthClientId()};
-  await idbSet(key,updated);return updated.access_token;
+  var updated={access_token:data.access_token,refresh_token:data.refresh_token||saved.refresh_token,expires_at:Date.now()+Math.max(60,Number(data.expires_in)||3600)*1000,client_id:clientId};
+  try{await idbSet(key,updated)}catch(e){throw new Error("OAuth storage: gagal menyimpan token baharu ("+(e&&e.message||"IndexedDB")+")")}
+  return updated.access_token;
 }
 async function mcpOAuthFetch(body){
   var token=await oauthAccessToken(false);
-  if(!token)throw new Error("Sambungan OAuth P.vnext belum aktif. Buka Sambungan AI > OAuth P.vnext.");
-  var send=function(k){return fetch(SB_URL+"/functions/v1/mcp",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+k},body:JSON.stringify(body)})};
+  var send=async function(k){try{return await fetch(SB_URL+"/functions/v1/mcp",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+k},body:JSON.stringify(body)})}catch(e){throw new Error("MCP network: "+(e&&e.message||"permintaan gagal"))}};
   var response=await send(token);
-  if(response.status===401){token=await oauthAccessToken(true);if(token)response=await send(token)}
+  if(response.status===401){token=await oauthAccessToken(true);response=await send(token)}
+  if(!response.ok){
+    var detail="";
+    try{var err=await response.clone().json();detail=err&&err.error&&err.error.message||err&&err.message||""}catch(e){}
+    throw new Error("MCP HTTP "+response.status+(detail?": "+String(detail).slice(0,140):""));
+  }
   return response;
 }
 async function oauthSetClientId(){ask("Client ID OAuth P.vnext",oauthClientId(),"Simpan",function(v){try{localStorage.setItem(OAUTH_CLIENT_KEY,v.trim());toast("Client ID disimpan")}catch(e){toast("Gagal menyimpan Client ID")}})}
@@ -938,7 +947,7 @@ function bridgeSheet(){
   $("ov").classList.remove("hide");
   $("bman").onclick=async function(){
     if(!navigator.onLine){toast("Perlukan internet");return}
-    try{copyTxt(await bridgeManual(),$("bt"))}catch(e){toast("Sambungan OAuth belum aktif atau gagal mendapatkan panduan")}
+    try{copyTxt(await bridgeManual(),$("bt"))}catch(e){toast("Ralat sambungan: "+(e&&e.message||"gagal mendapatkan panduan"))}
   };
   $("bgo").onclick=async function(){
     var ta=$("bt"),v=ta.value.trim();if(!v){toast("Tampal balasan model dahulu");return}
