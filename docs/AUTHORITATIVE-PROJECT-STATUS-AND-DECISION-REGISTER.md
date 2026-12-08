@@ -233,3 +233,41 @@ This section supersedes any earlier statement in this document that the Snapshot
 
 ## 16. Count correction after CHG-001 — 8 December 2026
 This addendum supersedes the earlier count of 11 applied migrations in Sections 1 and 12. Following CHG-001, production now has **12 applied migrations**. The new migration is `20261208003102 — add_project_snapshot_items_owner_fk_index`. The current production row counts remain projects 15, documents 1,449, sections 307, trash_items 56, project_snapshots 0, and project_snapshot_items 0. No manuscript row counts changed as a result of CHG-001.
+
+
+
+## 17. CHG-002 — Snapshot Verification Engine v1 — 8 December 2026
+
+### Audit findings
+- Production capture RPC `public.capture_project_snapshot_v1(uuid)` is SECURITY INVOKER, uses an empty search_path, and requires `auth.uid()`.
+- Capture hashes each JSONB item and the manifest with SHA-256 using the declared `pg-jsonb-text-v1` canonicalization.
+- The snapshot header update trigger supplies `completed_at` when status changes to `completed`.
+- Snapshot tables had zero rows before implementation. RLS policies scope access to the owner; item inserts are limited to snapshots in `building` state.
+- The uploaded V23 ZIP baseline contains no Snapshot Verification UI. GitHub main has Snapshot capture/list UI and a sync-queue gate, but no verification action.
+
+### Production implementation
+- Applied `20261208003613 — create_verify_project_snapshot_v1_rpc`.
+- Applied `20261208003746 — harden_snapshot_verification_checks`.
+- Added read-only `public.verify_project_snapshot_v1(uuid)`.
+- Function is STABLE and SECURITY INVOKER (catalog verified `prosecdef=false`), with an empty search_path.
+- Execute is granted to `authenticated` only; PUBLIC, `anon`, and `service_role` execution are revoked.
+- Checks: per-item SHA-256, manifest SHA-256, manifest item/header consistency, captured timestamp, item counts, contiguous ordinals, and project/section/document relationships.
+- The function does not write verification records or mutate snapshot/source rows.
+
+### Production test evidence
+- Unauthenticated invocation rejected.
+- Unknown/non-owned snapshot invocation rejected.
+- A transaction-scoped fixture from a project with 38 sections and 255 documents (294 snapshot items) passed verification.
+- A document payload altered inside the same transaction was detected as a checksum mismatch.
+- Fixture transaction rolled back. Production still has 0 snapshots and 0 snapshot items. No manuscript rows changed.
+
+### GitHub implementation
+- Draft PR #3: https://github.com/klery6959-dot/penulisan-vnext/pull/3
+- Branch: `feat/snapshot-verification-engine`.
+- Adds the verification RPC migrations, design note, and per-snapshot **Sahkan integriti** UI action.
+- Backend migrations are applied in production. Frontend UI changes are in draft PR #3 and are not yet deployed.
+
+### Remaining acceptance gate
+- A persistent real-user snapshot round-trip is NOT yet complete.
+- After PR review/merge and frontend deployment, create one intentional snapshot only after pending client sync is flushed, then verify it through the UI and record the persistent result.
+- Verification does not include local IndexedDB/localStorage custom ordering, does not restore data, and does not independently certify pending client queue state.
