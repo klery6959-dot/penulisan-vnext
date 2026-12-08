@@ -27,6 +27,75 @@ export function coerceToolQuery(tool, searchParams) {
   return args;
 }
 
+/** Validate runtime arguments against the tool's advertised JSON schema. */
+export function validateToolArguments(tool, args, { allowConfirm = false, requireConfirm = false } = {}) {
+  const properties = tool?.props ?? {};
+  const required = [...(tool?.req ?? [])];
+  const rootProperties = { ...properties };
+  if (allowConfirm || requireConfirm) {
+    rootProperties.confirm = { type: "boolean", description: "Explicit confirmation for a destructive action." };
+  }
+  if (requireConfirm) required.push("confirm");
+  const errors = [];
+  const schema = { type: "object", properties: rootProperties, required };
+
+  function visit(value, rule, path) {
+    if (!rule || typeof rule !== "object") return;
+    const type = rule.type;
+    const valid = type === "object"
+      ? value !== null && typeof value === "object" && !Array.isArray(value)
+      : type === "array"
+      ? Array.isArray(value)
+      : type === "string"
+      ? typeof value === "string"
+      : type === "number"
+      ? typeof value === "number" && Number.isFinite(value)
+      : type === "integer"
+      ? Number.isInteger(value)
+      : type === "boolean"
+      ? typeof value === "boolean"
+      : true;
+    if (!valid) {
+      errors.push(path + " mesti " + (type || "mempunyai jenis yang sah"));
+      return;
+    }
+    if (type === "object") {
+      const props = rule.properties ?? {};
+      for (const key of rule.required ?? []) {
+        if (!Object.prototype.hasOwnProperty.call(value, key)) errors.push(path + "." + key + " wajib diisi");
+      }
+      for (const [key, child] of Object.entries(value)) {
+        if (!Object.prototype.hasOwnProperty.call(props, key)) errors.push(path + "." + key + " tidak dikenali");
+        else visit(child, props[key], path + "." + key);
+      }
+    } else if (type === "array") {
+      if (rule.minItems != null && value.length < rule.minItems) errors.push(path + " terlalu pendek");
+      if (rule.maxItems != null && value.length > rule.maxItems) errors.push(path + " melebihi had " + rule.maxItems + " item");
+      if (rule.items) value.forEach((item, index) => visit(item, rule.items, path + "[" + index + "]"));
+    } else if (type === "string") {
+      if (rule.minLength != null && value.length < rule.minLength) errors.push(path + " terlalu pendek");
+      if (rule.maxLength != null && value.length > rule.maxLength) errors.push(path + " terlalu panjang");
+    } else if (type === "number" || type === "integer") {
+      if (rule.minimum != null && value < rule.minimum) errors.push(path + " di bawah nilai minimum");
+      if (rule.maximum != null && value > rule.maximum) errors.push(path + " melebihi nilai maksimum");
+    }
+  }
+
+  visit(args, schema, "arguments");
+  return errors.length ? "Argumen tidak sah: " + errors.slice(0, 10).join("; ") : null;
+}
+
+function closeSchema(rule) {
+  if (!rule || typeof rule !== "object" || Array.isArray(rule)) return rule;
+  const out = { ...rule };
+  if (out.properties && typeof out.properties === "object") {
+    out.properties = Object.fromEntries(Object.entries(out.properties).map(([key, value]) => [key, closeSchema(value)]));
+    out.additionalProperties = false;
+  }
+  if (out.items) out.items = closeSchema(out.items);
+  return out;
+}
+
 /**
  * Builds the MCP JSON-RPC message handler. This is the same protocol path used
  * by the production HTTP endpoint and is dependency-injected for integration tests.
@@ -53,7 +122,7 @@ export function createMcpProtocolHandler({ tools, logUse, instructions, accessEr
             inputSchema: {
               type: "object",
               properties: {
-                ...tool.props,
+                ...Object.fromEntries(Object.entries(tool.props).map(([key, value]) => [key, closeSchema(value)])),
                 ...(tool.destructive ? {
                   confirm: {
                     type: "boolean",
@@ -62,6 +131,7 @@ export function createMcpProtocolHandler({ tools, logUse, instructions, accessEr
                 } : {}),
               },
               required: tool.destructive ? [...tool.req, "confirm"] : tool.req,
+              additionalProperties: false,
             },
             annotations: {
               readOnlyHint: !!tool.ro,
@@ -74,7 +144,11 @@ export function createMcpProtocolHandler({ tools, logUse, instructions, accessEr
         if (!tool) {
           return { jsonrpc: "2.0", id: message.id, error: { code: -32602, message: "Tool tidak wujud" } };
         }
-        const suppliedArgs = message.params?.arguments || {};
+        const suppliedArgs = message.params?.arguments ?? {};
+        const validationError = validateToolArguments(tool, suppliedArgs, { allowConfirm: !!tool.destructive });
+        if (validationError) {
+          return { jsonrpc: "2.0", id: message.id, error: { code: -32602, message: validationError } };
+        }
         const confirmed = suppliedArgs.confirm === true;
         const args = { ...suppliedArgs };
         delete args.confirm;
@@ -115,6 +189,12 @@ export function createDirectToolExecutor({ tools, logUse, json, accessError = to
         tindakan: tools.map((item) => item.name),
       }, 404);
     }
+    const suppliedArgs = args ?? {};
+    const validationError = validateToolArguments(tool, suppliedArgs);
+    if (validationError) {
+      await logUse(uid, tokenId, tool, suppliedArgs, false, validationError);
+      return json({ ok: false, error: validationError }, 400);
+    }
     const denied = accessError(tool, "post", confirmed);
     if (denied) {
       await logUse(uid, tokenId, tool, args, false, denied);
@@ -125,7 +205,7 @@ export function createDirectToolExecutor({ tools, logUse, json, accessError = to
       }, tool.destructive && !confirmed ? 409 : 405);
     }
     try {
-      const result = await tool.fn(args || {}, uid);
+      const result = await tool.fn(suppliedArgs, uid);
       await logUse(uid, tokenId, tool, args, true);
       return json({ ok: true, result });
     } catch (error) {
