@@ -11,6 +11,7 @@ on:
       - "tests/mcp-tool-registry-compat.test.mjs"
       - "tests/mcp-client-smoke.test.mjs"
       - "tests/story-projek-bridge-compat.test.mjs"
+      - "tests/mcp-cors-regression.test.mjs"
       - ".github/workflows/get-document-result.yml"
   pull_request:
     paths:
