@@ -814,21 +814,22 @@ function tkItem(t){sheet(t.label||"Token",[{t:"Batalkan token ini",d:1,fn:async 
 function tkNew(){ask("Nama token (cth. Claude)","","Seterusnya",function(label){
   sheet("Tempoh sah token",[{t:"30 hari",fn:function(){tkMake(label,30)}},{t:"90 hari",fn:function(){tkMake(label,90)}},{t:"Tiada had",fn:function(){tkMake(label,0)}}])})}
 async function tkMake(label,days){var t=await tkCreate(label,days);if(!t){toast("Gagal cipta token");return}tkShow(t.tk)}
-function tkShow(tk){var u=SB_URL+"/functions/v1/mcp?key="+tk;closeAll();var sh=$("sh");sh.className="ask";sh._i=[];
-  sh.innerHTML='<div class="th">URL token baharu</div><p style="margin:0 10px 10px;color:var(--mut);font-size:14px;line-height:1.5">URL ini dipaparkan <b>sekali sahaja</b> dan tidak boleh dilihat semula. Salin sekarang dan tampal sebagai connector MCP. Jika hilang, batalkan token dan cipta yang baharu. Sesiapa yang ada URL ini boleh urus semua data anda.</p><input id="in" readonly><button class="pr" id="okb">Salin URL</button><button id="kit">Salin arahan untuk model</button>';
+function tkShow(tk){var u=SB_URL+"/functions/v1/mcp";closeAll();var sh=$("sh");sh.className="ask";sh._i=[];
+  sh.innerHTML='<div class="th">Token MCP baharu</div><p style="margin:0 10px 10px;color:var(--mut);font-size:14px;line-height:1.5">Token dipaparkan <b>sekali sahaja</b>. Salin endpoint dan simpan token sebagai HTTP header <b>Authorization: Bearer</b> dalam konfigurasi connector. Jangan letak token dalam URL. Jika hilang, batalkan token dan cipta yang baharu.</p><input id="in" readonly><button class="pr" id="okb">Salin endpoint</button><button id="tokb">Salin token</button><button id="kit">Salin arahan untuk model</button>';
   $("ov").classList.remove("hide");$("in").value=u;
-  $("okb").onclick=function(){$("in").select();if(navigator.clipboard)navigator.clipboard.writeText(u);toast("URL disalin")};
-  $("kit").onclick=function(){var k="Uruskan app penulisan saya (Story Projek). Buka pautan ini dahulu dan baca panduannya, kemudian guna tindakan di dalamnya untuk buat kerja:\n"+u;if(navigator.clipboard)navigator.clipboard.writeText(k);toast("Arahan disalin")}}
+  $("okb").onclick=function(){$("in").select();if(navigator.clipboard)navigator.clipboard.writeText(u);toast("Endpoint disalin")};
+  $("tokb").onclick=function(){if(navigator.clipboard)navigator.clipboard.writeText(tk);toast("Token disalin")};
+  $("kit").onclick=function(){var k="Sambungkan Story Projek melalui MCP. Endpoint: "+u+"\nGunakan HTTP header Authorization: Bearer "+tk+". Jangan letak token dalam URL.";if(navigator.clipboard)navigator.clipboard.writeText(k);toast("Arahan disalin")}}
 async function activitySheet(){var r=await sb.from("mcp_log").select("tool,ok,detail,created_at").order("created_at",{ascending:false}).limit(20);
   if(r.error){toast("Perlukan internet");return}
   if(!r.data.length){toast("Belum ada aktiviti AI");return}
   sheet("Aktiviti AI (20 terkini)",r.data.map(function(l){return {t:(l.ok?"":"⚠ ")+l.tool,v:ago(Date.parse(l.created_at)),fn:function(){sheet(l.detail||l.tool,[{t:"Tutup",fn:function(){}}])}}}))}
 async function bridgeCall(k,tool,args,cf){
-  var r=await fetch(SB_URL+"/functions/v1/mcp?key="+k,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({tool:tool,args:args||{},confirm:!!cf})});
+  var r=await fetch(SB_URL+"/functions/v1/mcp",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+k},body:JSON.stringify({tool:tool,args:args||{},confirm:!!cf})});
   return r.json();
 }
 async function bridgeManual(k){
-  var r=await fetch(SB_URL+"/functions/v1/mcp?key="+k,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method:"tools/list"})}),j=await r.json();
+  var r=await fetch(SB_URL+"/functions/v1/mcp",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+k},body:JSON.stringify({jsonrpc:"2.0",id:1,method:"tools/list"})}),j=await r.json();
   var L=((j.result||{}).tools||[]).map(function(t){var pr=t.inputSchema.properties||{},rq=t.inputSchema.required||[];return "- "+t.name+"("+Object.keys(pr).map(function(x){return x+(rq.indexOf(x)>=0?"*":"")}).join(", ")+"): "+t.description});
   return ["Kau akan menguruskan app penulisan saya (Story Projek) TANPA akses internet. Kita guna jambatan salin-tampal:",
   "1) Balas dengan SATU blok JSON sahaja, tanpa teks lain: [{\"tool\":\"nama\",\"args\":{...}}, ...]. Boleh beberapa panggilan berturutan dalam satu blok.",

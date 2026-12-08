@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import {
   createDirectToolExecutor,
@@ -7,6 +8,15 @@ import {
   createMcpProtocolHandler,
   coerceToolQuery,
 } from "../supabase/functions/mcp/mcp-http.mjs";
+
+
+const appHtml = await readFile(new URL("../index.html", import.meta.url), "utf8");
+
+test("Story Projek app sends MCP credentials in Authorization header, never in URL", () => {
+  assert.match(appHtml, /Authorization":"Bearer "\+k/);
+  assert.match(appHtml, /Salin endpoint/);
+  assert.doesNotMatch(appHtml, /\/functions\/v1\/mcp\?key=/);
+});
 
 // Snapshot of the four destructive tool schemas exposed by the connected
 // P_vnext wrapper at audit time. This is connector metadata, not server code.
