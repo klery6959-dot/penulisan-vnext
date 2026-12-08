@@ -59,7 +59,11 @@ export function createMcpProtocolHandler({ tools, logUse, instructions, accessEr
         delete args.confirm;
         const denied = accessError(tool, "mcp", confirmed);
         if (denied) {
-          return { jsonrpc: "2.0", id: message.id, error: { code: -32002, message: denied } };
+          await logUse(uid, tokenId, tool, args, false, denied);
+          return ok({
+            content: [{ type: "text", text: denied }],
+            isError: true,
+          });
         }
         try {
           const result = await tool.fn(args, uid);
@@ -92,6 +96,7 @@ export function createDirectToolExecutor({ tools, logUse, json, accessError = to
     }
     const denied = accessError(tool, "post", confirmed);
     if (denied) {
+      await logUse(uid, tokenId, tool, args, false, denied);
       return json({
         ok: false,
         needs_confirmation: !!tool.destructive && !confirmed,
