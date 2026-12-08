@@ -1,5 +1,7 @@
 /oauth/callback
   Cache-Control: no-store
+  Content-Security-Policy: frame-ancestors 'none'
+  X-Frame-Options: DENY
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
 
