@@ -62,6 +62,7 @@
         return;
       }
 
+      hide("login-panel");
       var result = await supabaseClient.auth.oauth.getAuthorizationDetails(authorizationId);
       if (result.error) throw result.error;
 
