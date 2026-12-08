@@ -43,3 +43,9 @@ The Project Snapshot sheet adds a **Sahkan integriti** action for completed snap
 - Does not prove that client-side IndexedDB/localStorage queues were empty at capture time; the existing client sync gate remains responsible for that.
 - Does not compare archived content to the current live project, because a snapshot is an immutable point-in-time capture and the live project may legitimately change later.
 - Does not implement restore, rollback, audit history, or long-term verification result storage.
+
+## Deployment validation gate
+
+- Repository visibility was changed to public before this documentation update.
+- A fresh Netlify Deploy Preview is required to determine whether the earlier contributor-verification block is resolved.
+- Keep PR #3 unmerged until a fresh preview completes successfully and the deployed UI passes browser/runtime acceptance.
