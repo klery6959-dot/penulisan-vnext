@@ -200,16 +200,26 @@ var FX=window.FX||{close:function(f){f()},toastIn:function(){},toastOut:function
 var $=function(i){return document.getElementById(i)};
 var esc=function(s){return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;")};
 function inline(s){
-  var codes=[];
-  s=s.replace(/(`+)([\s\S]*?[^`])\1(?!`)/g,function(_,a,c){codes.push(c.trim());return "\u0000"+(codes.length-1)+"\u0000"});
+  var codes=[],held=[];
+  var hold=function(value){held.push(value);return "\u0001"+(held.length-1)+"\u0001"};
+  s=s.replace(/(\x60+)([\s\S]*?[^\\x60])\1(?!\x60)/g,function(_,a,c){codes.push(c.trim());return "\u0000"+(codes.length-1)+"\u0000"});
   s=esc(s);
-  s=s.replace(/!\[([^\]]*)\]\(([^)\s]+)[^)]*\)/g,function(_,a,u){return /^data:image\//.test(u)?'<img alt="'+a+'" src="'+u+'" style="max-width:100%">':"["+(a||"gambar")+"]"});
-  s=s.replace(/\[([^\]]+)\]\(([^)\s]+)[^)]*\)/g,function(_,t,u){return /^(https?:|mailto:|#)/.test(u)?'<a href="'+u+'" target="_blank" rel="noopener">'+t+'</a>':t});
-  s=s.replace(/(^|[\s(])(https?:\/\/[^\s<)]+)/g,'$1<a href="$2" target="_blank" rel="noopener">$2</a>');
+  s=s.replace(/!\[([^\]]*)\]\(([^)\s]+)[^)]*\)/g,function(_,a,u){
+    if(/^data:image\/(?:png|gif|jpe?g|webp|avif);base64,[A-Za-z0-9+/=]+$/i.test(u))
+      return hold('<img alt="'+a+'" src="'+u+'" style="max-width:100%">');
+    return "["+(a||"gambar")+"]";
+  });
   s=s.replace(/\*\*(.+?)\*\*|__(.+?)__/g,function(_,a,b){return "<strong>"+(a||b)+"</strong>"});
   s=s.replace(/\*(?!\s)(.+?)\*|\b_(?!\s)(.+?)_\b/g,function(_,a,b){return "<em>"+(a||b)+"</em>"});
   s=s.replace(/~~(.+?)~~/g,"<del>$1</del>");
-  return s.replace(/\u0000(\d+)\u0000/g,function(_,n){return "<code>"+esc(codes[n])+"</code>"});
+  s=s.replace(/\[([^\]]+)\]\(([^)\s]+)[^)]*\)/g,function(_,t,u){
+    return /^(https?:\/\/|mailto:|#)/i.test(u)
+      ? hold('<a href="'+u+'" target="_blank" rel="noopener">'+t+'</a>')
+      : t;
+  });
+  s=s.replace(/(^|[\s(])(https?:\/\/[^\s<)]+)/g,'$1<a href="$2" target="_blank" rel="noopener">$2</a>');
+  s=s.replace(/\u0001(\d+)\u0001/g,function(_,n){return held[Number(n)]});
+  return s.replace(/\u0000(\d+)\u0000/g,function(_,n){return "<code>"+esc(codes[Number(n)])+"</code>"});
 }
 var LI=/^(\s*)([-*+]|\d+[.)])\s+(.*)$/;
 var isBlock=function(l){return /^(#{1,6}\s|>|```|\s*([-*_])(\s*\2){2,}\s*$)/.test(l)||LI.test(l)};
