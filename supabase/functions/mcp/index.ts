@@ -1,6 +1,6 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { buildDocumentReadResult } from "./document-result.mjs";
-import { createMcpHttpHandler, createMcpProtocolHandler, createDirectToolExecutor, extractMcpToken } from "./mcp-http.mjs";
+import { createMcpHttpHandler, createMcpProtocolHandler, createDirectToolExecutor, extractMcpToken, coerceToolQuery } from "./mcp-http.mjs";
 
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 const CORS = {
@@ -729,18 +729,7 @@ const INSTRUCTIONS = [
 
 const json = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: { ...CORS, "Content-Type": "application/json" } });
 
-const SKIP = ["key", "token", "do", "confirm"];
-const coerce = (t: Tool, sp: URLSearchParams) => {
-  // deno-lint-ignore no-explicit-any
-  const o: any = {};
-  for (const [k, v] of sp) {
-    if (SKIP.includes(k)) continue;
-    // deno-lint-ignore no-explicit-any
-    const ty = (t.props[k] as any)?.type;
-    o[k] = ty === "boolean" ? /^(1|true|yes)$/i.test(v) : ty === "number" ? Number(v) : ty === "array" ? v.split(",").map((x) => x.trim()).filter(Boolean) : v;
-  }
-  return o;
-};
+
 const manual = (base: string) => [
   "PENULISAN (Story Projek) - akses terus, tanpa penyambung MCP atau Supabase.",
   `Setiap tindakan ialah satu URL: ${base}&do=<tindakan>&<param>=<nilai> (nilai mesti URL-encoded; kekalkan kunci daripada pautan asal pengguna). Balasan ialah JSON {ok, result}.`,
@@ -759,7 +748,7 @@ const requestHandler = createMcpHttpHandler({
   handle,
   direct,
   manual,
-  coerce,
+  coerce: coerceToolQuery,
   json,
   text,
   cors: CORS,
