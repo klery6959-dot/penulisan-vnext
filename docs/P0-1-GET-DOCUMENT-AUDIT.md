@@ -146,9 +146,10 @@ The issue is reproducible. The source record exists and its Markdown is retrieva
 
 - GitHub Actions workflow: `get-document-result-contract`
 - Run ID: `47968085548`
-- Commit: `e24df986d47f9476169dcc377e4b51f0a670f269`
-- Job `regression`: completed successfully.
-- Step `Run get_document result-shape regression tests`: completed successfully.
-- Conclusion: **CI PASS**.
+- Initial run: `47968085548` on commit `e24df986d47f9476169dcc377e4b51f0a670f269` — passed.
+- Latest run: `47968174109` on commit `082b9f59d21b8adac351cf1951e007725d455df9` — passed.
+- Job `regression`: completed successfully in both runs.
+- Step `Run get_document result-shape regression tests`: completed successfully in both runs.
+- Conclusion: **latest CI PASS**.
 
 This verifies the response-shape unit/contract tests on GitHub Actions. It does not yet verify the live P.vnext connector after deployment. Production Edge Function remains version 7 and unchanged.
