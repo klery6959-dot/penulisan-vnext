@@ -18,10 +18,17 @@ const registrySource = source.slice(registryStart, registryEnd + 3);
 const registry = [...registrySource.matchAll(/\{\s*\n\s*name:\s*"([^"]+)"([\s\S]*?)\n\s*fn:/g)]
   .map((match) => {
     const declaration = match[2].split("\n").slice(0, 3).join("\n");
+    const propsMatch = match[2].match(/props:\s*\{([\s\S]*?)\},\s*req:/);
+    const reqMatch = match[2].match(/req:\s*\[([^\]]*)\]/);
+    const required = reqMatch
+      ? [...reqMatch[1].matchAll(/"([^"]+)"/g)].map((item) => item[1])
+      : [];
     return {
       name: match[1],
       ro: /\bro:\s*true/.test(declaration),
       destructive: /\bdestructive:\s*true/.test(declaration),
+      propsSource: propsMatch?.[1] ?? null,
+      required,
     };
   });
 
@@ -69,6 +76,15 @@ test("production registry contains 35 unique tools with the audited access class
     ["delete_document", "delete_project", "purge", "remove_section"],
   );
   assert.ok(registry.every((tool) => !(tool.ro && tool.destructive)));
+});
+
+test("every required production argument is declared in its tool input properties", () => {
+  for (const tool of registry) {
+    assert.notEqual(tool.propsSource, null, "missing props schema: " + tool.name);
+    for (const key of tool.required) {
+      assert.ok(tool.propsSource.includes(key + ":"), tool.name + " requires undeclared argument " + key);
+    }
+  }
 });
 
 test("tools/list publishes all production tool names and marks confirmation as required for destructive tools", async () => {
