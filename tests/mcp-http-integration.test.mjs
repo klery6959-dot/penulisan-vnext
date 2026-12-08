@@ -207,13 +207,25 @@ test("standard Authorization Bearer header is parsed without retaining the schem
   assert.equal(extractMcpToken(request), "abcdefghijklmnopqrstuvwxyz0123456789");
 });
 
-test("x-api-key and legacy query token transports remain compatible", () => {
+test("x-api-key and Authorization headers are accepted; URL query credentials are ignored", () => {
   const headerRequest = new Request("https://example.test/mcp", {
     headers: { "x-api-key": "header-token-value-01234567890123456789" },
   });
+  const bearerRequest = new Request("https://example.test/mcp", {
+    headers: { Authorization: "Bearer bearer-token-value-01234567890123456789" },
+  });
   const queryRequest = new Request("https://example.test/mcp?token=query-token-value-01234567890123456789");
   assert.equal(extractMcpToken(headerRequest), "header-token-value-01234567890123456789");
-  assert.equal(extractMcpToken(queryRequest), "query-token-value-01234567890123456789");
+  assert.equal(extractMcpToken(bearerRequest), "bearer-token-value-01234567890123456789");
+  assert.equal(extractMcpToken(queryRequest), null);
+});
+
+test("HTTP router rejects URL query credentials before authentication or tool execution", async () => {
+  calls.length = 0;
+  const response = await handler(get("do=list_projects&key=leaked-query-credential"));
+  assert.equal(response.status, 400);
+  assert.match((await response.json()).error.message, /query URL tidak disokong/);
+  assert.equal(calls.length, 0);
 });
 
 
