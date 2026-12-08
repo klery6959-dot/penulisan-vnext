@@ -10,6 +10,16 @@ export function extractMcpToken(request) {
 }
 
 /** Preserve the legacy direct-GET query coercion rules for scalar and comma-list arguments. */
+export function paginateItems(items, { limit, offset, defaultLimit = 50, maxLimit = 200 } = {}) {
+  const pageLimit = limit === undefined || limit === null ? defaultLimit : Math.min(Number(limit), maxLimit);
+  const pageOffset = offset === undefined || offset === null ? 0 : Number(offset);
+  if (!Number.isInteger(pageLimit) || pageLimit < 1) throw new RangeError("limit mesti integer antara 1 dan " + maxLimit);
+  if (!Number.isInteger(pageOffset) || pageOffset < 0) throw new RangeError("offset mesti integer sifar atau lebih");
+  const total = items.length;
+  return { items: items.slice(pageOffset, pageOffset + pageLimit), total, limit: pageLimit, offset: pageOffset, has_more: pageOffset + pageLimit < total };
+}
+
+/** Preserve the legacy direct-GET query coercion rules for scalar and comma-list arguments. */
 export function coerceToolQuery(tool, searchParams) {
   const skip = new Set(["key", "token", "do", "confirm"]);
   const args = {};
@@ -18,7 +28,7 @@ export function coerceToolQuery(tool, searchParams) {
     const type = tool?.props?.[key]?.type;
     args[key] = type === "boolean"
       ? /^(1|true|yes)$/i.test(value)
-      : type === "number"
+      : type === "number" || type === "integer"
       ? Number(value)
       : type === "array"
       ? value.split(",").map((item) => item.trim()).filter(Boolean)
@@ -232,26 +242,41 @@ export function createMcpHttpHandler({
   accessError = toolAccessError,
 }) {
   return async function mcpHttpHandler(request) {
-    if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
+    const requestId = crypto.randomUUID();
+    const finalize = async (response) => {
+      const headers = new Headers(response.headers);
+      headers.set("X-Request-Id", requestId);
+      if (response.body && (headers.get("Content-Type") || "").includes("application/json")) {
+        try {
+          const payload = await response.clone().json();
+          if (Array.isArray(payload)) {
+            for (const item of payload) if (item && typeof item === "object") item.request_id = requestId;
+          } else if (payload && typeof payload === "object") payload.request_id = requestId;
+          return new Response(JSON.stringify(payload), { status: response.status, statusText: response.statusText, headers });
+        } catch { /* Preserve malformed downstream JSON. */ }
+      }
+      return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+    };
+    if (request.method === "OPTIONS") return finalize(new Response(null, { status: 204, headers: cors }));
     if (request.method !== "POST" && request.method !== "GET") {
-      return new Response("Penulisan MCP server. Gunakan POST atau GET.", { status: 405, headers: cors });
+      return finalize(new Response("Penulisan MCP server. Gunakan POST atau GET.", { status: 405, headers: cors }));
     }
 
     const url = new URL(request.url);
     if (url.searchParams.has("key") || url.searchParams.has("token")) {
-      return json({
+      return finalize(json({
         jsonrpc: "2.0",
         id: null,
         error: {
           code: -32600,
           message: "Token melalui query URL tidak disokong. Gunakan Authorization: Bearer atau x-api-key header.",
         },
-      }, 400);
+      }, 400));
     }
     const auth = await authenticate(request, url);
-    if (auth instanceof Response) return auth;
+    if (auth instanceof Response) return finalize(auth);
     if (!auth?.uid) {
-      return json({ jsonrpc: "2.0", id: null, error: { code: -32001, message: "Token tidak sah atau telah dibatalkan" } }, 401);
+      return finalize(json({ jsonrpc: "2.0", id: null, error: { code: -32001, message: "Token tidak sah atau telah dibatalkan" } }, 401));
     }
     const { uid, tid } = auth;
 
@@ -265,35 +290,35 @@ export function createMcpHttpHandler({
           .split(",")
           .some((value) => value.trim().split(";")[0].toLowerCase() === "text/event-stream");
         if (acceptsEventStream) {
-          return new Response(null, { status: 405, headers: { ...cors, "Allow": "POST, OPTIONS" } });
+          return finalize(new Response(null, { status: 405, headers: { ...cors, "Allow": "POST, OPTIONS" } }));
         }
-        return text(manual(`${url.origin}${url.pathname}`));
+        return finalize(text(manual(`${url.origin}${url.pathname}`)));
       }
       const tool = tools.find((item) => item.name === name);
       if (tool && accessError(tool, "get", false)) {
-        return json({
+        return finalize(json({
           ok: false,
           error: "GET hanya dibenarkan untuk tindakan baca sahaja. Gunakan POST untuk semua perubahan.",
-        }, 405);
+        }, 405));
       }
-      return direct(name, tool ? coerce(tool, url.searchParams) : {}, uid, false, tid);
+      return finalize(await direct(name, tool ? coerce(tool, url.searchParams) : {}, uid, false, tid));
     }
 
     let body;
     try {
       body = await request.json();
     } catch {
-      return json({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error" } }, 400);
+      return finalize(json({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error" } }, 400));
     }
 
     if (body && !Array.isArray(body) && typeof body.tool === "string" && body.jsonrpc === undefined) {
-      return direct(body.tool, body.args, uid, body.confirm === true || body.confirm === "yes", tid);
+      return finalize(await direct(body.tool, body.args, uid, body.confirm === true || body.confirm === "yes", tid));
     }
     if (Array.isArray(body)) {
       const results = (await Promise.all(body.map((message) => handle(message, uid, tid))).then((items) => items.filter(Boolean)));
-      return results.length ? json(results) : new Response(null, { status: 202, headers: cors });
+      return finalize(results.length ? json(results) : new Response(null, { status: 202, headers: cors }));
     }
     const result = await handle(body, uid, tid);
-    return result ? json(result) : new Response(null, { status: 202, headers: cors });
+    return finalize(result ? json(result) : new Response(null, { status: 202, headers: cors }));
   };
 }
