@@ -113,17 +113,23 @@ test("nested import item schema enforces required content and object fields", as
   assert.match(result.error.message, /items\[0\]\.content wajib diisi/);
 });
 
-test("destructive MCP calls still require a boolean confirm field", async () => {
+test("destructive MCP calls preserve server confirmation and validate its type", async () => {
   let calls = 0;
   const tool = { ...sampleTool(), name: "delete_document", destructive: true, req: ["document_id"], props: { document_id: { type: "string" } }, fn: async () => { calls++; return { deleted: true }; } };
-  const handler = protocol(tool, (_tool, _channel, confirmed) => confirmed ? null : "Pengesahan diperlukan");
+  const handler = protocol(tool, (_tool, _channel, confirmed) => confirmed ? null : "Pengesahan eksplisit diperlukan");
   const missing = await handler({
     id: 5, method: "tools/call",
     params: { name: "delete_document", arguments: { document_id: "doc-1" } },
   }, "user-1", null);
-  assert.equal(missing.error.code, -32602);
-  const accepted = await handler({
+  assert.equal(missing.result.isError, true);
+  assert.match(missing.result.content[0].text, /Pengesahan eksplisit diperlukan/);
+  const wrongType = await handler({
     id: 6, method: "tools/call",
+    params: { name: "delete_document", arguments: { document_id: "doc-1", confirm: "true" } },
+  }, "user-1", null);
+  assert.equal(wrongType.error.code, -32602);
+  const accepted = await handler({
+    id: 7, method: "tools/call",
     params: { name: "delete_document", arguments: { document_id: "doc-1", confirm: true } },
   }, "user-1", null);
   assert.equal(accepted.result.isError, undefined);
