@@ -271,3 +271,7 @@ This addendum supersedes the earlier count of 11 applied migrations in Sections 
 - A persistent real-user snapshot round-trip is NOT yet complete.
 - After PR review/merge and frontend deployment, create one intentional snapshot only after pending client sync is flushed, then verify it through the UI and record the persistent result.
 - Verification does not include local IndexedDB/localStorage custom ordering, does not restore data, and does not independently certify pending client queue state.
+
+
+#### CHG-002 end-to-end test addendum — 8 December 2026
+A further transaction-scoped test invoked the actual production `capture_project_snapshot_v1` RPC followed by `verify_project_snapshot_v1`. The intact ephemeral snapshot returned `valid: true`, `status: verified`, with 294 items (1 project, 38 sections, 255 documents); all checks were true and all issue counters were zero. The test then altered one document payload in the same transaction. Verification returned `valid: false`, `status: integrity_failed`, with `payload_sha256: false` and exactly one payload hash mismatch; all other structure/count checks remained true. The transaction was rolled back. A post-test query confirmed production still contains 0 snapshot headers and 0 snapshot items.
