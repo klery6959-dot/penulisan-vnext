@@ -2,12 +2,13 @@
 
 ## Current contract
 
-The production MCP registry exposes 35 tools. The MCP `tools/list` response marks all four destructive tools with `destructiveHint: true` and requires a boolean `confirm` argument:
+The production MCP registry exposes 47 tools. The connected P.vnext wrapper observed in the current connector session still exposes 35 legacy tools; this is a connector metadata refresh gap, not the production registry count. The MCP `tools/list` response marks all five destructive tools with `destructiveHint: true` and requires a boolean `confirm` argument:
 
 - `delete_project`
 - `delete_document`
 - `remove_section`
 - `purge`
+- `restore_document_revision` (restores a prior revision by creating a new version; confirmation is still required)
 
 The Edge Function enforces this requirement server-side for both JSON-RPC and direct POST. A call without `confirm: true` is rejected before the underlying function runs.
 
@@ -41,3 +42,22 @@ The Story Projek in-app bridge supports the two-step confirmation handshake. Its
 - `tests/story-projek-bridge-compat.test.mjs` snapshots the current P.vnext mismatch and asserts the server refuses unconfirmed destructive calls.
 - The same test verifies the Story Projek browser bridge sends credentials in an Authorization header and does not construct token-bearing URLs.
 - No production destructive operation is needed to test these controls.
+
+
+## HTTP response correlation and pagination contract
+
+Every HTTP response now carries a server-generated UUID in the `X-Request-Id` header. JSON response bodies also include the same `request_id` field; for JSON-RPC, the standard `id` remains the protocol correlation identifier and `request_id` is an additional diagnostic correlation value. Batch response entries share the HTTP request ID. Empty notification responses retain the header even though they have no JSON body.
+
+The `list_documents` and `search_documents` tools return a stable page object:
+
+```json
+{
+  "items": [],
+  "total": 0,
+  "limit": 50,
+  "offset": 0,
+  "has_more": false
+}
+```
+
+Both tools default to 50 items, accept `limit` from 1 to 200 and a zero-based non-negative `offset`. Search pages are applied after ownership, project and section filtering; the result ordering is deterministic by update time and document ID. Consumers should continue until `has_more` is false.
