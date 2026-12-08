@@ -732,12 +732,12 @@ const json = (o: unknown, status = 200) => new Response(JSON.stringify(o), { sta
 
 const manual = (base: string) => [
   "PENULISAN (Story Projek) - akses terus, tanpa penyambung MCP atau Supabase.",
-  `Setiap tindakan ialah satu URL: ${base}&do=<tindakan>&<param>=<nilai> (nilai mesti URL-encoded; kekalkan kunci daripada pautan asal pengguna). Balasan ialah JSON {ok, result}.`,
-  `GET sesuai untuk baca dan teks pendek. Untuk teks panjang atau senarai (import_documents), guna POST ke pautan yang sama dengan JSON {"tool":"<tindakan>","args":{...}}. Jika hanya GET boleh, hantar teks panjang berpotong-potong (kira-kira 2000 aksara sekali) guna append_to_document. Senarai ID untuk order dipisahkan koma pada GET.`,
+  `Endpoint MCP: ${base}. Hantar token hanya melalui HTTP header Authorization: Bearer <TOKEN> atau x-api-key. Token dalam query URL (?key= / ?token=) ditolak. Balasan tindakan terus ialah JSON {ok, result}.`,
+  `GET hanya untuk baca sahaja dan memerlukan header pengesahan. Untuk teks panjang atau senarai (import_documents), guna POST ke endpoint dengan JSON {"tool":"<tindakan>","args":{...}}. Jika hanya GET boleh, hantar teks panjang berpotong-potong (kira-kira 2000 aksara sekali) guna append_to_document. Senarai ID untuk order dipisahkan koma pada GET.`,
   "Tindakan bertanda [PADAM] memadam atau mengubah banyak data: ia hanya boleh melalui POST dan perlukan \"confirm\":true - tanya pengguna dahulu.",
   INSTRUCTIONS, "", "Tindakan (* = wajib):",
   ...TOOLS.map((t) => `- ${t.name}${t.destructive ? " [PADAM]" : ""}(${Object.keys(t.props).map((k) => k + (t.req.includes(k) ? "*" : "")).join(", ")}): ${t.description}`),
-  "", `Mula dengan: ${base}&do=list_projects`,
+  "", `Mula dengan: GET ${base}?do=list_projects (sertakan header Authorization atau x-api-key).`,
 ].join("\n");
 const text = (value: string) => new Response(value, { headers: { ...CORS, "Content-Type": "text/plain; charset=utf-8" } });
 
@@ -753,7 +753,7 @@ const requestHandler = createMcpHttpHandler({
   text,
   cors: CORS,
   authenticate: async (_req: Request, url: URL) => {
-    const key = extractMcpToken(_req, url);
+    const key = extractMcpToken(_req);
     if (key && key.length >= 32) {
       const r = await db.from("mcp_tokens").select("id,user_id,expires_at,last_used_at").eq("token_hash", await sha256(key)).maybeSingle();
       if (r.data) {
