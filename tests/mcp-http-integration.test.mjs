@@ -6,6 +6,7 @@ import {
   createMcpProtocolHandler,
   extractMcpToken,
   coerceToolQuery,
+  paginateItems,
 } from "../supabase/functions/mcp/mcp-http.mjs";
 
 const cors = { "Access-Control-Allow-Origin": "*", "Content-Type": "application/json" };
@@ -96,7 +97,10 @@ test("HTTP GET reaches a read-only tool and returns its result", async () => {
   calls.length = 0;
   const response = await handler(get("do=list_projects"));
   assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), { ok: true, result: [{ id: "p-1" }] });
+  const payload = await response.json();
+  assert.equal(payload.ok, true);
+  assert.deepEqual(payload.result, [{ id: "p-1" }]);
+  assert.equal(payload.request_id, response.headers.get("X-Request-Id"));
   assert.deepEqual(calls, [{ name: "list_projects", args: {}, uid: "user-1" }]);
 });
 
@@ -115,7 +119,10 @@ test("direct POST allows a normal mutation", async () => {
     args: { document_id: "d-1", content: "new text" },
   }));
   assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), { ok: true, result: { updated: "d-1" } });
+  const payload = await response.json();
+  assert.equal(payload.ok, true);
+  assert.deepEqual(payload.result, { updated: "d-1" });
+  assert.equal(payload.request_id, response.headers.get("X-Request-Id"));
   assert.deepEqual(calls, [{
     name: "update_document",
     args: { document_id: "d-1", content: "new text" },
@@ -144,7 +151,10 @@ test("direct destructive POST accepts explicit confirmation and strips control f
     confirm: true,
   }));
   assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), { ok: true, result: { deleted: "d-1" } });
+  const payload = await response.json();
+  assert.equal(payload.ok, true);
+  assert.deepEqual(payload.result, { deleted: "d-1" });
+  assert.equal(payload.request_id, response.headers.get("X-Request-Id"));
   assert.deepEqual(calls, [{
     name: "delete_document",
     args: { document_id: "d-1" },
@@ -163,6 +173,7 @@ test("JSON-RPC tools/call rejects destructive call without confirmation", async 
   assert.equal(response.status, 200);
   const body = await response.json();
   assert.equal(body.id, 11);
+  assert.equal(body.request_id, response.headers.get("X-Request-Id"));
   assert.equal(body.result.isError, true);
   assert.match(body.result.content[0].text, /Pengesahan eksplisit diperlukan/);
   assert.equal(calls.length, 0);
@@ -183,6 +194,7 @@ test("JSON-RPC tools/call accepts explicit confirmation and strips it before too
   assert.equal(response.status, 200);
   const body = await response.json();
   assert.equal(body.id, 12);
+  assert.equal(body.request_id, response.headers.get("X-Request-Id"));
   assert.equal(body.result.content[0].type, "text");
   assert.deepEqual(JSON.parse(body.result.content[0].text), { deleted: "d-1" });
   assert.deepEqual(calls, [{
@@ -273,4 +285,38 @@ test("direct GET coercion preserves false booleans and trims empty array entries
     reset: false,
     order: ["one", "two"],
   });
+});
+
+
+test("pagination helper returns stable metadata and does not skip or duplicate rows", () => {
+  const rows = Array.from({ length: 7 }, (_, i) => ({ id: i + 1 }));
+  const first = paginateItems(rows, { limit: 3 });
+  const second = paginateItems(rows, { limit: 3, offset: 3 });
+  const third = paginateItems(rows, { limit: 3, offset: 6 });
+  assert.deepEqual(first.items.map((x) => x.id), [1, 2, 3]);
+  assert.deepEqual(second.items.map((x) => x.id), [4, 5, 6]);
+  assert.deepEqual(third.items.map((x) => x.id), [7]);
+  assert.deepEqual([first.total, first.limit, first.offset, first.has_more], [7, 3, 0, true]);
+  assert.deepEqual([second.total, second.limit, second.offset, second.has_more], [7, 3, 3, true]);
+  assert.deepEqual([third.total, third.limit, third.offset, third.has_more], [7, 3, 6, false]);
+  assert.throws(() => paginateItems(rows, { limit: 0 }), /limit mesti integer/);
+  assert.throws(() => paginateItems(rows, { limit: 2, offset: -1 }), /offset mesti integer/);
+});
+
+test("every HTTP response carries a generated request ID in the response header", async () => {
+  const response = await handler(post({ jsonrpc: "2.0", id: 77, method: "ping" }));
+  const requestId = response.headers.get("X-Request-Id");
+  assert.match(requestId, /^[0-9a-f-]{36}$/i);
+  const body = await response.json();
+  assert.equal(body.request_id, requestId);
+  assert.equal(body.id, 77);
+});
+
+test("preflight and notification responses also carry request ID headers", async () => {
+  const preflight = await handler(new Request("https://example.test/mcp", { method: "OPTIONS" }));
+  assert.equal(preflight.status, 204);
+  assert.match(preflight.headers.get("X-Request-Id"), /^[0-9a-f-]{36}$/i);
+  const notification = await handler(post({ jsonrpc: "2.0", method: "ping" }));
+  assert.equal(notification.status, 202);
+  assert.match(notification.headers.get("X-Request-Id"), /^[0-9a-f-]{36}$/i);
 });
