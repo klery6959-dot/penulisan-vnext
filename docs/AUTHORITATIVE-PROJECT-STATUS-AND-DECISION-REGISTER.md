@@ -275,3 +275,7 @@ This addendum supersedes the earlier count of 11 applied migrations in Sections 
 
 #### CHG-002 end-to-end test addendum — 8 December 2026
 A further transaction-scoped test invoked the actual production `capture_project_snapshot_v1` RPC followed by `verify_project_snapshot_v1`. The intact ephemeral snapshot returned `valid: true`, `status: verified`, with 294 items (1 project, 38 sections, 255 documents); all checks were true and all issue counters were zero. The test then altered one document payload in the same transaction. Verification returned `valid: false`, `status: integrity_failed`, with `payload_sha256: false` and exactly one payload hash mismatch; all other structure/count checks remained true. The transaction was rolled back. A post-test query confirmed production still contains 0 snapshot headers and 0 snapshot items.
+
+
+#### Migration ledger update after CHG-002 — 8 December 2026
+Production now has **14 applied migrations**. CHG-002 added `20261208003613 — create_verify_project_snapshot_v1_rpc` and `20261208003746 — harden_snapshot_verification_checks`. After the rollback-based end-to-end test, production still contains `project_snapshots = 0` and `project_snapshot_items = 0`; no manuscript rows were changed.
