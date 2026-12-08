@@ -302,6 +302,19 @@ var PEN='<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="cur
 function save(){if(!curD)return;curD.text=text;var sc=secOf(curD);curD.title=(sc?"["+sc+"] ":"")+titleOf(text);curD.u=Date.now();mark("d",curD.id)}
 function hideToast(){var t=$("toast"),k=toast.k;FX.toastOut(t,function(){if(k!==toast.k)return;t.classList.remove("show");t.style.pointerEvents="none"})}
 function toast(m,lb,fn){var t=$("toast");toast.k=(toast.k||0)+1;t.textContent=m;t.style.pointerEvents=lb?"auto":"none";if(lb){var b=document.createElement("button");b.textContent=lb;b.onclick=function(){hideToast();fn()};t.appendChild(b)}t.classList.add("show");FX.toastIn(t);clearTimeout(toast.h);toast.h=setTimeout(hideToast,lb?5000:1700)}
+async function copyTxt(value,target){
+  value=String(value==null?"":value);
+  if(navigator.clipboard&&navigator.clipboard.writeText){
+    try{await navigator.clipboard.writeText(value);toast("Disalin");return true}catch(e){}
+  }
+  var t=target||document.createElement("textarea"),created=!target;
+  if(created){t.style.cssText="position:fixed;left:-9999px;top:0;opacity:0";document.body.appendChild(t)}
+  var old=t.value;t.value=value;t.focus();t.select();
+  var ok=false;try{ok=document.execCommand("copy")}catch(e){}
+  if(created)t.remove();else{t.value=old;t.setSelectionRange(0,0)}
+  if(!ok)throw new Error("Pelayar menyekat salinan teks");
+  toast("Disalin");return true;
+}
 function stats(){var w=text.trim()?text.trim().split(/\s+/).length:0;$("meta").textContent=w+" perkataan · "+Math.max(1,Math.round(w/200))+" min baca"}
 function focusEnd(){
   V.focus();
@@ -947,7 +960,7 @@ function bridgeSheet(){
   $("ov").classList.remove("hide");
   $("bman").onclick=async function(){
     if(!navigator.onLine){toast("Perlukan internet");return}
-    try{copyTxt(await bridgeManual(),$("bt"))}catch(e){toast("Ralat sambungan: "+(e&&e.message||"gagal mendapatkan panduan"))}
+    try{var guide=await bridgeManual();await copyTxt(guide,$("bt"))}catch(e){toast("Ralat: "+(e&&e.message||"gagal mendapatkan panduan"))}
   };
   $("bgo").onclick=async function(){
     var ta=$("bt"),v=ta.value.trim();if(!v){toast("Tampal balasan model dahulu");return}
@@ -955,7 +968,7 @@ function bridgeSheet(){
     var b=$("bgo");b.disabled=true;b.textContent="Menjalankan…";
     var r=await bridgeRun(v);b.disabled=false;b.textContent="Jalankan dan salin hasil";
     if(r===null){toast("Bukan JSON yang sah");return}
-    ta.value=r;copyTxt(r,ta);pull();
+    ta.value=r;try{await copyTxt(r,ta)}catch(e){toast("Hasil tersedia dalam kotak teks; salinan automatik gagal")}pull();
   };
 }
 function iso(ts){return new Date(ts||Date.now()).toISOString()}
