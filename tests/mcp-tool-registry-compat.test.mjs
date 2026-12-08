@@ -5,6 +5,7 @@ import {
   createDirectToolExecutor,
   createMcpHttpHandler,
   createMcpProtocolHandler,
+  coerceToolQuery,
 } from "../supabase/functions/mcp/mcp-http.mjs";
 
 const source = await readFile(new URL("../supabase/functions/mcp/index.ts", import.meta.url), "utf8");
@@ -51,7 +52,7 @@ const http = createMcpHttpHandler({
   handle,
   direct,
   manual: () => "manual",
-  coerce: () => ({}),
+  coerce: coerceToolQuery,
   json,
   text,
   cors,
