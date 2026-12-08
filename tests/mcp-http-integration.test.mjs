@@ -5,6 +5,7 @@ import {
   createMcpHttpHandler,
   createMcpProtocolHandler,
   extractMcpToken,
+  coerceToolQuery,
 } from "../supabase/functions/mcp/mcp-http.mjs";
 
 const cors = { "Access-Control-Allow-Origin": "*", "Content-Type": "application/json" };
@@ -213,4 +214,34 @@ test("x-api-key and legacy query token transports remain compatible", () => {
   const queryRequest = new Request("https://example.test/mcp?token=query-token-value-01234567890123456789");
   assert.equal(extractMcpToken(headerRequest), "header-token-value-01234567890123456789");
   assert.equal(extractMcpToken(queryRequest), "query-token-value-01234567890123456789");
+});
+
+
+test("direct GET coercion preserves boolean, number, comma-array and string parameters", () => {
+  const tool = {
+    props: {
+      combined: { type: "boolean" },
+      limit: { type: "number" },
+      order: { type: "array", items: { type: "string" } },
+      query: { type: "string" },
+    },
+  };
+  const params = new URLSearchParams(
+    "combined=true&limit=25&order=id-a%2Cid-b%2Cid-c&query=hello%20world&key=secret&confirm=true&do=export_project",
+  );
+  assert.deepEqual(coerceToolQuery(tool, params), {
+    combined: true,
+    limit: 25,
+    order: ["id-a", "id-b", "id-c"],
+    query: "hello world",
+  });
+});
+
+test("direct GET coercion preserves false booleans and trims empty array entries", () => {
+  const tool = { props: { reset: { type: "boolean" }, order: { type: "array" } } };
+  const params = new URLSearchParams("reset=false&order=one%2C%2Ctwo%2C");
+  assert.deepEqual(coerceToolQuery(tool, params), {
+    reset: false,
+    order: ["one", "two"],
+  });
 });
