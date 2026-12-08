@@ -49,3 +49,17 @@ The Project Snapshot sheet adds a **Sahkan integriti** action for completed snap
 - Repository visibility was changed to public before this documentation update.
 - A fresh Netlify Deploy Preview is required to determine whether the earlier contributor-verification block is resolved.
 - Keep PR #3 unmerged until a fresh preview completes successfully and the deployed UI passes browser/runtime acceptance.
+
+
+## Follow-up: real project snapshot and document snapshots
+
+- The owner created one persistent project snapshot in the Penulisan app.
+- Production contains one project snapshot header and seven immutable items: one project, one section and five documents.
+- The actual snapshot was checked through the owner-scoped MCP wrapper; verification returned \`valid: true\`, status \`verified\`, and all seven integrity checks passed.
+- Individual document snapshots are implemented separately in \`public.document_snapshots\`; they preserve the complete Markdown document payload and project/section metadata.
+- Document snapshot capture and verification were exercised together inside a transaction and deliberately rolled back. No test document snapshot was left in production.
+- The app now exposes **Document Snapshot** from a document row's options and **Semua snapshot dokumen** from the main menu.
+- The Penulisan MCP Edge Function is deployed as version 7 and exposes six snapshot tools: create/list/verify for project and individual document snapshots.
+- MCP snapshot wrappers accept the owner identity only from the validated hashed MCP token; callers cannot supply another user's identity as a tool argument.
+- The latest Netlify Deploy Preview is ready at commit \`98cc6112ab66224c538cb227e0c3f64d4f0b8950\` (deploy \`6b175890993e5560fcc5f74b\`).
+- Browser/runtime interaction is still unverified because the preview host is inaccessible from the current inspection environment. Static inline-JavaScript syntax checks passed.
