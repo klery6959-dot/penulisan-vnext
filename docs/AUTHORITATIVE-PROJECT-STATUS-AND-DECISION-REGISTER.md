@@ -219,3 +219,13 @@ This register remains authoritative until replaced by a newer dated register sup
 
 ### Migration filename reconciliation
 The migration tool assigned production version `20261208003102`. The GitHub migration file was corrected to use that exact version in its filename before this record was finalized. The temporary mismatched filename `20261208003000_...` was removed from the branch.
+
+
+## 15. Register reconciliation — 8 December 2026
+This section supersedes any earlier statement in this document that the Snapshot ownership FK remains unindexed.
+
+- CHG-001 is complete: the missing composite FK index is now present in production.
+- Applied migration version is `20261208003102` (`add_project_snapshot_items_owner_fk_index`).
+- The current linter no longer reports `unindexed_foreign_keys`; it reports the new index as unused because the Snapshot item table has zero rows. The existing Snapshot header index is also unused. These are not missing-index errors.
+- PR #2 description has been updated to remove the obsolete Development Branch blocker and now records the current user decisions.
+- The authoritative register is stored in this Penulisan project and in the GitHub P1 branch.
