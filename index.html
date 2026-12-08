@@ -712,13 +712,13 @@ $("af").onsubmit=async function(e){
   USER=r.data.session.user.id;enter();
 };
 async function enter(){
-  localStorage.setItem("mdp_user",USER);await loadCacheAsync();$("auth").classList.add("hide");route();
+  localStorage.setItem("mdp_user",USER);await loadCacheAsync();try{await oauthHandleCallback()}catch(e){toast("OAuth gagal: "+(e&&e.message?e.message:"Ralat tidak diketahui"))}$("auth").classList.add("hide");route();
   pull();
   if(!enter.d){enter.d=1;setInterval(pull,20000);document.addEventListener("visibilitychange",function(){if(!document.hidden)pull()});window.addEventListener("online",function(){flush().then(pull)})}
 }
 async function logout(){
   await flush();if(pending()){toast("Ada perubahan belum disegerak. Cuba lagi bila ada internet.");return}
-  try{idbDel("mdp5:"+USER);localStorage.removeItem("mdp5:"+USER);localStorage.removeItem("mdp_user");await sb.auth.signOut()}catch(e){}
+  try{await idbDel("mdp5:"+USER);await idbDel("mcp-oauth:"+USER);localStorage.removeItem("mdp5:"+USER);localStorage.removeItem("mdp_user");await sb.auth.signOut()}catch(e){}
   USER=null;DB={p:[]};cur=curD=null;location.replace(location.pathname);location.reload();
 }
 /* Project Snapshot v1 — UI + sync gate */
@@ -798,9 +798,86 @@ $("sh").addEventListener("click",function(e){
 function tkGen(){return Array.from(crypto.getRandomValues(new Uint8Array(24))).map(function(b){return ("0"+b.toString(16)).slice(-2)}).join("")}
 async function tkCreate(label,days){var tk=tkGen(),row={token:tk,label:label};if(days)row.expires_at=new Date(Date.now()+days*864e5).toISOString();
   var r=await sb.from("mcp_tokens").insert(row).select("id").maybeSingle();if(r.error||!r.data)return null;return {tk:tk,id:r.data.id}}
-async function mcpKey(){var k="mdbk:"+USER,c=null;try{c=JSON.parse(localStorage.getItem(k)||"null")}catch(e){}
-  if(c&&c.k)return c.k;var t=await tkCreate("Jambatan (peranti ini)",0);if(!t)return null;
-  try{localStorage.setItem(k,JSON.stringify({k:t.tk,id:t.id}))}catch(e){}return t.tk}
+var OAUTH_CLIENT_KEY="pvnext_oauth_client_id",OAUTH_VERIFIER_KEY="pvnext_oauth_verifier",OAUTH_STATE_KEY="pvnext_oauth_state";
+function oauthClientId(){try{return (localStorage.getItem(OAUTH_CLIENT_KEY)||"").trim()}catch(e){return ""}}
+function oauthRedirectUri(){return location.origin+"/oauth/callback"}
+function oauthB64url(bytes){return btoa(String.fromCharCode.apply(null,Array.from(bytes))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"")}
+function oauthRandom(){return oauthB64url(crypto.getRandomValues(new Uint8Array(32)))}
+async function oauthChallenge(verifier){var data=new TextEncoder().encode(verifier),hash=await crypto.subtle.digest("SHA-256",data);return oauthB64url(new Uint8Array(hash))}
+function oauthJwtPayload(token){try{var p=token.split(".")[1].replace(/-/g,"+").replace(/_/g,"/");p+="=".repeat((4-p.length%4)%4);return JSON.parse(atob(p))}catch(e){return null}}
+async function oauthStart(){
+  if(!navigator.onLine){toast("Perlukan internet untuk menyambung OAuth");return}
+  if(!USER){showAuth("Log masuk dahulu sebelum menyambung MCP.");return}
+  var clientId=oauthClientId();
+  if(!clientId){ask("Client ID OAuth P.vnext","","Simpan",function(v){try{localStorage.setItem(OAUTH_CLIENT_KEY,v.trim());oauthStart()}catch(e){toast("Gagal menyimpan Client ID")}});return}
+  var verifier=oauthRandom(),state=oauthRandom(),challenge=await oauthChallenge(verifier);
+  sessionStorage.setItem(OAUTH_VERIFIER_KEY,verifier);sessionStorage.setItem(OAUTH_STATE_KEY,state);
+  var u=new URL(SB_URL+"/auth/v1/oauth/authorize");
+  u.searchParams.set("response_type","code");u.searchParams.set("client_id",clientId);
+  u.searchParams.set("redirect_uri",oauthRedirectUri());u.searchParams.set("state",state);
+  u.searchParams.set("code_challenge",challenge);u.searchParams.set("code_challenge_method","S256");
+  u.searchParams.set("scope","email");
+  location.assign(u.toString());
+}
+async function oauthHandleCallback(){
+  if(location.pathname!=="/oauth/callback")return false;
+  var q=new URLSearchParams(location.search),code=q.get("code"),state=q.get("state"),err=q.get("error"),description=q.get("error_description");
+  var expected=sessionStorage.getItem(OAUTH_STATE_KEY),verifier=sessionStorage.getItem(OAUTH_VERIFIER_KEY);
+  try{
+    if(err)throw new Error(description||err);
+    if(!code||!state||!expected||state!==expected||!verifier)throw new Error("Callback OAuth tidak sah atau sesi PKCE telah tamat.");
+    var clientId=oauthClientId();if(!clientId)throw new Error("Client ID OAuth belum ditetapkan.");
+    var response=await fetch(SB_URL+"/auth/v1/oauth/token",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded","Accept":"application/json"},body:new URLSearchParams({grant_type:"authorization_code",code:code,client_id:clientId,redirect_uri:oauthRedirectUri(),code_verifier:verifier})});
+    var data=await response.json().catch(function(){return {}});
+    if(!response.ok||!data.access_token||!data.refresh_token)throw new Error(data.error_description||data.msg||data.error||"Pertukaran kod OAuth gagal.");
+    var payload=oauthJwtPayload(data.access_token),owner=payload&&(payload.sub||payload.user_id);
+    if(!owner||!USER||owner!==USER)throw new Error("Akaun OAuth tidak sepadan dengan akaun Story Projek yang sedang log masuk.");
+    await idbSet("mcp-oauth:"+USER,{access_token:data.access_token,refresh_token:data.refresh_token,expires_at:Date.now()+Math.max(60,Number(data.expires_in)||3600)*1000,client_id:clientId});
+    toast("OAuth P.vnext berjaya disambungkan");return true;
+  }finally{
+    sessionStorage.removeItem(OAUTH_VERIFIER_KEY);sessionStorage.removeItem(OAUTH_STATE_KEY);
+    history.replaceState({},document.title,location.origin+"/");
+  }
+}
+async function oauthAccessToken(forceRefresh){
+  if(!USER||!oauthClientId())return null;
+  var key="mcp-oauth:"+USER,saved=null;
+  try{saved=await idbGet(key)}catch(e){}
+  if(!saved||!saved.refresh_token)return null;
+  if(!forceRefresh&&saved.access_token&&Number(saved.expires_at)>Date.now()+60000)return saved.access_token;
+  var response;
+  try{response=await fetch(SB_URL+"/auth/v1/oauth/token",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded","Accept":"application/json"},body:new URLSearchParams({grant_type:"refresh_token",refresh_token:saved.refresh_token,client_id:oauthClientId()})})}catch(e){return null}
+  var data=await response.json().catch(function(){return {}});
+  if(!response.ok||!data.access_token){
+    if(response.status===400||response.status===401)await idbDel(key);
+    return null;
+  }
+  var updated={access_token:data.access_token,refresh_token:data.refresh_token||saved.refresh_token,expires_at:Date.now()+Math.max(60,Number(data.expires_in)||3600)*1000,client_id:oauthClientId()};
+  await idbSet(key,updated);return updated.access_token;
+}
+async function mcpOAuthFetch(body){
+  var token=await oauthAccessToken(false);
+  if(!token)throw new Error("Sambungan OAuth P.vnext belum aktif. Buka Sambungan AI > OAuth P.vnext.");
+  var send=function(k){return fetch(SB_URL+"/functions/v1/mcp",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+k},body:JSON.stringify(body)})};
+  var response=await send(token);
+  if(response.status===401){token=await oauthAccessToken(true);if(token)response=await send(token)}
+  return response;
+}
+async function oauthSetClientId(){ask("Client ID OAuth P.vnext",oauthClientId(),"Simpan",function(v){try{localStorage.setItem(OAUTH_CLIENT_KEY,v.trim());toast("Client ID disimpan")}catch(e){toast("Gagal menyimpan Client ID")}})}
+async function oauthDisconnect(){
+  if(!USER)return;
+  try{await idbDel("mcp-oauth:"+USER);toast("Token OAuth dipadam daripada peranti ini")}
+  catch(e){toast("Gagal memadam token OAuth")}
+}
+async function oauthSheet(){
+  var stored=null;try{stored=await idbGet("mcp-oauth:"+USER)}catch(e){}
+  var connected=!!(stored&&stored.refresh_token),cid=oauthClientId();
+  sheet("OAuth P.vnext",[
+    {t:"Client ID",v:cid?"ditetapkan":"belum ditetapkan",fn:oauthSetClientId},
+    {t:"Salin Redirect URI",v:"callback",fn:function(){var u=oauthRedirectUri();if(navigator.clipboard)navigator.clipboard.writeText(u).then(function(){toast("Redirect URI disalin")}).catch(function(){toast(u)});else toast(u)}},
+    {t:connected?"Sambung semula OAuth":"Sambung ke MCP melalui OAuth",v:connected?"aktif":"PKCE",fn:oauthStart}
+  ].concat(connected?[{t:"Padam token OAuth pada peranti ini",d:1,fn:oauthDisconnect}]:[]));
+}
 async function mcpSheet(){
   var r=await sb.from("mcp_tokens").select("id,label,token_prefix,expires_at,last_used_at").order("created_at");
   if(r.error){toast("Perlukan internet");return}
@@ -824,12 +901,12 @@ async function activitySheet(){var r=await sb.from("mcp_log").select("tool,ok,de
   if(r.error){toast("Perlukan internet");return}
   if(!r.data.length){toast("Belum ada aktiviti AI");return}
   sheet("Aktiviti AI (20 terkini)",r.data.map(function(l){return {t:(l.ok?"":"⚠ ")+l.tool,v:ago(Date.parse(l.created_at)),fn:function(){sheet(l.detail||l.tool,[{t:"Tutup",fn:function(){}}])}}}))}
-async function bridgeCall(k,tool,args,cf){
-  var r=await fetch(SB_URL+"/functions/v1/mcp",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+k},body:JSON.stringify({tool:tool,args:args||{},confirm:!!cf})});
+async function bridgeCall(tool,args,cf){
+  var r=await mcpOAuthFetch({tool:tool,args:args||{},confirm:!!cf});
   return r.json();
 }
-async function bridgeManual(k){
-  var r=await fetch(SB_URL+"/functions/v1/mcp",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+k},body:JSON.stringify({jsonrpc:"2.0",id:1,method:"tools/list"})}),j=await r.json();
+async function bridgeManual(){
+  var r=await mcpOAuthFetch({jsonrpc:"2.0",id:1,method:"tools/list"}),j=await r.json();
   var L=((j.result||{}).tools||[]).map(function(t){var pr=t.inputSchema.properties||{},rq=t.inputSchema.required||[];return "- "+t.name+"("+Object.keys(pr).map(function(x){return x+(rq.indexOf(x)>=0?"*":"")}).join(", ")+"): "+t.description});
   return ["Kau akan menguruskan app penulisan saya (Story Projek) TANPA akses internet. Kita guna jambatan salin-tampal:",
   "1) Balas dengan SATU blok JSON sahaja, tanpa teks lain: [{\"tool\":\"nama\",\"args\":{...}}, ...]. Boleh beberapa panggilan berturutan dalam satu blok.",
@@ -842,13 +919,14 @@ async function bridgeManual(k){
 async function bridgeRun(txt){
   txt=txt.trim().replace(/^```[a-z]*\s*/i,"").replace(/```\s*$/,"").trim();
   var j;try{j=JSON.parse(txt)}catch(e){var m=txt.match(/[\[{][\s\S]*[\]}]/);try{j=JSON.parse(m&&m[0])}catch(e2){return null}}
-  var L=Array.isArray(j)?j:(j&&j.calls)||[j],k=await mcpKey();if(!k)return "Ralat: perlukan internet";
+  var L=Array.isArray(j)?j:(j&&j.calls)||[j];
+  if(!await oauthAccessToken(false))return "Sambungan OAuth P.vnext belum aktif. Buka Sambungan AI > OAuth P.vnext dan sambungkan dahulu.";
   var out=[];
   for(var i=0;i<L.length;i++){
     var c=L[i]||{},o;
     try{
-      o=await bridgeCall(k,c.tool,c.args,false);
-      if(o&&o.needs_confirmation){o=window.confirm("Model minta: "+c.tool+" "+JSON.stringify(c.args||{}).slice(0,150)+"\nTeruskan?")?await bridgeCall(k,c.tool,c.args,true):{ok:false,error:"Pengguna menolak tindakan ini"}}
+      o=await bridgeCall(c.tool,c.args,false);
+      if(o&&o.needs_confirmation){o=window.confirm("Model minta: "+c.tool+" "+JSON.stringify(c.args||{}).slice(0,150)+"\nTeruskan?")?await bridgeCall(c.tool,c.args,true):{ok:false,error:"Pengguna menolak tindakan ini"}}
     }catch(e){o={ok:false,error:"Tiada sambungan"}}
     out.push({tool:c.tool,ok:o.ok,result:o.result,error:o.error});
   }
@@ -860,8 +938,7 @@ function bridgeSheet(){
   $("ov").classList.remove("hide");
   $("bman").onclick=async function(){
     if(!navigator.onLine){toast("Perlukan internet");return}
-    var k=await mcpKey();if(!k){toast("Perlukan internet");return}
-    try{copyTxt(await bridgeManual(k),$("bt"))}catch(e){toast("Gagal mendapatkan panduan")}
+    try{copyTxt(await bridgeManual(),$("bt"))}catch(e){toast("Sambungan OAuth belum aktif atau gagal mendapatkan panduan")}
   };
   $("bgo").onclick=async function(){
     var ta=$("bt"),v=ta.value.trim();if(!v){toast("Tampal balasan model dahulu");return}
@@ -879,7 +956,7 @@ function snapOf(it,isP,par){
   if(!it.text||!it.text.trim())return null;
   return {kind:"document",ref_id:it.id,project_id:par.id,label:stripSec(it.title),payload:{document:mk(it,par.id),section:secOf(it)}};
 }
-function aiSheet(){sheet("Sambungan AI",[{t:"Connector MCP",v:"URL",fn:mcpSheet},{t:"Tanpa MCP",v:"salin-tampal",fn:bridgeSheet},{t:"Aktiviti AI",v:"log",fn:activitySheet}])}
+function aiSheet(){sheet("Sambungan AI",[{t:"OAuth P.vnext",v:"Public · PKCE",fn:oauthSheet},{t:"Connector MCP",v:"URL token luaran",fn:mcpSheet},{t:"Tanpa MCP",v:"salin-tampal",fn:bridgeSheet},{t:"Aktiviti AI",v:"log",fn:activitySheet}])}
 function searchSheet(){ask(cur?"Cari dalam "+cur.name:"Cari dalam semua cerita","","Cari",function(v){
   var q=v.toLowerCase(),hits=[];
   (cur?[cur]:DB.p).forEach(function(p){p.d.forEach(function(d){
