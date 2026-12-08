@@ -15,7 +15,7 @@ const appHtml = await readFile(new URL("../index.html", import.meta.url), "utf8"
 test("Story Projek app sends MCP credentials in Authorization header, never in URL", () => {
   assert.match(appHtml, /Authorization":"Bearer "\\+k/);
   assert.match(appHtml, /Salin endpoint/);
-  assert.doesNotMatch(appHtml, /\\/functions\\/v1\\/mcp\\?key=/);
+  assert.doesNotMatch(appHtml, /\/functions\/v1\/mcp\?key=/);
 });
 
 // Snapshot of the four destructive tool schemas exposed by the connected
