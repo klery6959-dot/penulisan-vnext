@@ -177,7 +177,18 @@ export function createMcpHttpHandler({
 
     if (request.method === "GET") {
       const name = url.searchParams.get("do");
-      if (!name) return text(manual(`${url.origin}${url.pathname}`));
+      if (!name) {
+        // Streamable HTTP is stateless: standalone GET/SSE is not implemented.
+        // Return the protocol-permitted 405 probe response instead of plain-text
+        // manual content when an MCP client requests an event stream.
+        const acceptsEventStream = (request.headers.get("accept") || "")
+          .split(",")
+          .some((value) => value.trim().split(";")[0].toLowerCase() === "text/event-stream");
+        if (acceptsEventStream) {
+          return new Response(null, { status: 405, headers: { ...cors, "Allow": "POST, OPTIONS" } });
+        }
+        return text(manual(`${url.origin}${url.pathname}`));
+      }
       const tool = tools.find((item) => item.name === name);
       if (tool && accessError(tool, "get", false)) {
         return json({
