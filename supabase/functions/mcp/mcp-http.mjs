@@ -1,8 +1,9 @@
 import { toolAccessError } from "./security-guards.mjs";
 
 /** Preserve all supported authentication transports, including standard Bearer headers. */
-export function extractMcpToken(request, url = new URL(request.url)) {
-  return url.searchParams.get("key") || url.searchParams.get("token") || request.headers.get("x-api-key") ||
+export function extractMcpToken(request) {
+  // Credentials in URLs are rejected by the HTTP router; only headers are trusted.
+  return request.headers.get("x-api-key") ||
     (request.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
 }
 
@@ -155,6 +156,16 @@ export function createMcpHttpHandler({
     }
 
     const url = new URL(request.url);
+    if (url.searchParams.has("key") || url.searchParams.has("token")) {
+      return json({
+        jsonrpc: "2.0",
+        id: null,
+        error: {
+          code: -32600,
+          message: "Token melalui query URL tidak disokong. Gunakan Authorization: Bearer atau x-api-key header.",
+        },
+      }, 400);
+    }
     const auth = await authenticate(request, url);
     if (auth instanceof Response) return auth;
     if (!auth?.uid) {
@@ -164,7 +175,7 @@ export function createMcpHttpHandler({
 
     if (request.method === "GET") {
       const name = url.searchParams.get("do");
-      if (!name) return text(manual(`${url.origin}${url.pathname}?key=KUNCI_ANDA`));
+      if (!name) return text(manual(`${url.origin}${url.pathname}`));
       const tool = tools.find((item) => item.name === name);
       if (tool && accessError(tool, "get", false)) {
         return json({
