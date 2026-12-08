@@ -242,7 +242,7 @@ Run these read-only cases through the actual `mcp__P_vnext__get_document` connec
 
 | Case | Document ID | Expected baseline |
 |---|---|---|
-| Short document | `159b639a-6f32-40e3-9a8a-01dc61df53e6` | 669 characters; section Hubungan Entiti; version 1 |
+| Additional valid document | `99ff444d-956b-444d-8160-b060e21b9bb7` | 9,882 characters; section Nota; version 1 |
 | Original reproduction | `23d14141-3305-4637-9a64-1d9602f718b1` | 5,518 characters; section Nota; version 1 |
 | Different section/version | `644da019-932b-452b-bfe2-610d990530ab` | 15,579 characters; section Bab; version 4 |
 | Long document | `27ba51b5-b9d6-4048-ab09-6615b8cde93f` | 25,418 characters; section Nota; version 8 |
@@ -268,14 +268,73 @@ Rollback procedure:
 
 ### Gate E — completion criteria
 
-Only set P0.1 to **VERIFIED** after all live cases pass, exact Markdown comparisons pass, metadata/read-time checks pass, and list/export smoke tests remain healthy. Record deployment version, source checksum, test results, any deviations, and rollback status here and in the PR. Until then, status remains **IMPLEMENTED ON BRANCH — CI PASS — LIVE VERIFICATION PENDING**.
+Only set P0.1 to **VERIFIED** after all live cases pass, exact Markdown comparisons pass, metadata/read-time checks pass, and list/export smoke tests remain healthy. Record deployment version, source checksum, test results, any deviations, and rollback status here and in the PR. Until then, status remains **IMPLEMENTED ON BRANCH — CI PASS — LIVE VERIFICATION PENDING**. (This was the pre-deployment status; see the deployment record in Section 12 below.)
 
 
 ## 11. CI after review-record update
 
-- Run ID: `47969320756` (run #5).
-- Commit: `b95854848b67bf06c7fb3b73a96d8d1fa1b9a86c`.
+- Run ID: `47969429383` (run #6).
+- Commit: `446acd0500b661017718d4e11bd7b3d7e660119b`.
 - Workflow: `get-document-result-contract`.
 - Job `regression`: completed successfully.
 - The test step `Run get_document result-shape regression tests`: completed successfully.
 - Conclusion: **CI PASS on the current PR head**.
+
+
+## 12. Merge, production deployment and live acceptance — 8 December 2026
+
+### 12.1 Approval and merge record
+
+- Before merge, PR #5 had **zero formal review submissions and zero inline review threads**. No independent reviewer approval was present.
+- The repository reported the PR as mergeable, and the current-head regression workflow run #6 passed.
+- Following the repository owner's explicit instruction in this conversation, the draft was marked ready and merged. No review approval was fabricated or recorded.
+- PR: #5, merged successfully.
+- Merge commit: `e0b6e36de3bf8129b25c226a133ba0c8371d1ff8`.
+- PR head: `446acd0500b661017718d4e11bd7b3d7e660119b`.
+- Merge method: merge commit.
+- PR URL: https://github.com/klery6959-dot/penulisan-vnext/pull/5
+
+### 12.2 Production deployment
+
+- Supabase project: `vzqofmpigybhabnvtyhp`.
+- Edge Function: `mcp`.
+- Previous production version: 7.
+- Deployed version: **8 — ACTIVE**.
+- `verify_jwt`: `false`, preserved from version 7.
+- Deployed entrypoint: `index.ts`.
+- Bundled files: `index.ts`, `document-result.mjs`.
+- No SQL migration was deployed.
+- No manuscript/project/section/snapshot/trash/database record was intentionally modified by this change.
+- Supabase returned source SHA-256: `f478ccba4900dddf8e7a418ae5f12c5cd146c1a5176640fcca0e031a45076db7`.
+
+### 12.3 Live P.vnext connector tests
+
+Tests were executed after deployment through the actual P.vnext connector.
+
+| Document ID | Section | Version | Markdown characters | Export equality | Metadata equality |
+|---|---|---:|---:|---|---|
+| `99ff444d-956b-444d-8160-b060e21b9bb7` | Nota | 1 | 9,882 | PASS | PASS |
+| `23d14141-3305-4637-9a64-1d9602f718b1` | Nota | 1 | 5,518 | PASS | PASS |
+| `644da019-932b-452b-bfe2-610d990530ab` | Bab | 4 | 15,579 | PASS | PASS |
+| `27ba51b5-b9d6-4048-ab09-6615b8cde93f` | Nota | 8 | 25,418 | PASS | PASS |
+
+For all four documents:
+- The connector returned structured data with `markdown`; it did not return `{}`.
+- Markdown strings matched the corresponding `export_project` file content exactly.
+- `id`, `title`, `section`, `version` and `words` matched `list_documents`.
+- No top-level application `content` property was present.
+- `read_minutes` was returned and matched the implementation's reading-time calculation.
+
+Additional checks:
+- `list_documents`: PASS; returned five records.
+- `export_project`: PASS; returned five files.
+- Invalid ID `00000000-0000-0000-0000-000000000000`: PASS; connector surfaced a clear `Tidak dijumpai` error, not an empty object.
+- All tests were read-only.
+
+**Correction to the pre-deployment matrix:** the earlier candidate ID `159b639a-6f32-40e3-9a8a-01dc61df53e6` is a valid document but belongs to a different project, not Penulisan VNext. It was not used as a target-project acceptance sample. The correct target-project sample is `99ff444d-956b-444d-8160-b060e21b9bb7`.
+
+### 12.4 Final status
+
+**P0.1: VERIFIED — MERGED — DEPLOYED — LIVE CONNECTOR ACCEPTANCE PASSED.**
+
+No rollback was required. The v7 source remains the rollback baseline if a regression is discovered later. This verification is limited to the output-shape fix and the tests recorded above; it does not resolve the separate security findings or broader VNext roadmap items.
