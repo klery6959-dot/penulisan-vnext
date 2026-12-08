@@ -926,7 +926,7 @@ async function bridgeRun(txt){
     var c=L[i]||{},o;
     try{
       o=await bridgeCall(c.tool,c.args,false);
-      if(o&&o.needs_confirmation){o=window.confirm("Model minta: "+c.tool+" "+JSON.stringify(c.args||{}).slice(0,150)+"\nTeruskan?")?await bridgeCall(k,c.tool,c.args,true):{ok:false,error:"Pengguna menolak tindakan ini"}}
+      if(o&&o.needs_confirmation){o=window.confirm("Model minta: "+c.tool+" "+JSON.stringify(c.args||{}).slice(0,150)+"\nTeruskan?")?await bridgeCall(c.tool,c.args,true):{ok:false,error:"Pengguna menolak tindakan ini"}}
     }catch(e){o={ok:false,error:"Tiada sambungan"}}
     out.push({tool:c.tool,ok:o.ok,result:o.result,error:o.error});
   }
