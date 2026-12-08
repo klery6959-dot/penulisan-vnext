@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="ms">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#212121">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self'; img-src 'self' data:; connect-src 'self' https://vzqofmpigybhabnvtyhp.supabase.co; base-uri 'none'; object-src 'none'; form-action 'self'">
+  <meta name="robots" content="noindex,nofollow">
+  <title>Kebenaran Akses — Story Projek</title>
+  <link rel="stylesheet" href="/oauth-consent.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.1/dist/umd/supabase.min.js"></script>
+  <script defer src="/oauth-consent.js"></script>
+</head>
+<body>
+  <main class="shell">
+    <header class="brand">
+      <div class="brand-mark" aria-hidden="true">SP</div>
+      <div>
+        <p class="eyebrow">STORY PROJEK</p>
+        <p class="brand-subtitle">Pengesahan dan kebenaran akses</p>
+      </div>
+    </header>
+
+    <section class="panel" aria-labelledby="page-title">
+      <div class="security-mark" aria-hidden="true">↗</div>
+      <p class="eyebrow">OAUTH AUTHORIZATION</p>
+      <h1 id="page-title">Permintaan kebenaran akses</h1>
+      <p class="intro" id="intro">Memeriksa permintaan sambungan dengan selamat…</p>
+
+      <div id="loading" class="notice" role="status">Sedang memuatkan maklumat permintaan…</div>
+
+      <section id="login-panel" class="hidden" aria-labelledby="login-title">
+        <h2 id="login-title">Log masuk ke Story Projek</h2>
+        <p class="muted">Log masuk diperlukan sebelum kau boleh menyemak permintaan akses ini. Gunakan akaun Story Projek sedia ada.</p>
+        <form id="login-form">
+          <label for="email">E-mel</label>
+          <input id="email" name="email" type="email" autocomplete="username" required>
+          <label for="password">Kata laluan</label>
+          <input id="password" name="password" type="password" autocomplete="current-password" required>
+          <button class="button primary" id="login-button" type="submit">Log masuk dan teruskan</button>
+        </form>
+      </section>
+
+      <section id="consent-panel" class="hidden" aria-labelledby="request-title">
+        <div class="request-card">
+          <p class="field-label">APLIKASI MEMINTA AKSES</p>
+          <h2 id="client-name">—</h2>
+          <p class="muted">Aplikasi pihak ketiga ini meminta kebenaran untuk menyambung melalui OAuth.</p>
+          <div class="detail">
+            <span class="field-label">URI PENGALIHAN</span>
+            <p id="redirect-uri" class="value">—</p>
+          </div>
+          <div class="detail">
+            <span class="field-label">SKOP DIMINTA</span>
+            <ul id="scope-list" class="scope-list"></ul>
+            <p id="scope-empty" class="muted hidden">Tiada skop khusus dinyatakan dalam permintaan ini.</p>
+          </div>
+        </div>
+        <p class="warning">Semak nama aplikasi dan skop yang diminta sebelum membuat keputusan. Benarkan hanya jika kau mengenali aplikasi ini dan bersetuju dengan permintaannya.</p>
+        <div class="actions">
+          <button class="button secondary" id="deny-button" type="button">Tolak</button>
+          <button class="button primary" id="approve-button" type="button">Benarkan akses</button>
+        </div>
+        <p id="signed-in-as" class="signed-in muted"></p>
+      </section>
+
+      <div id="error-panel" class="notice error hidden" role="alert">
+        <strong>Permintaan tidak dapat diproses.</strong>
+        <p id="error-message"></p>
+      </div>
+      <div id="success-panel" class="notice success hidden" role="status"></div>
+    </section>
+
+    <footer>
+      <p>Jika kau tidak memulakan permintaan ini, pilih <strong>Tolak</strong> atau tutup halaman ini.</p>
+      <p>Story Projek · OAuth Consent</p>
+    </footer>
+  </main>
+</body>
+</html>
