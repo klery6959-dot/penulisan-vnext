@@ -1,6 +1,6 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { buildDocumentReadResult } from "./document-result.mjs";
-import { createMcpHttpHandler, createMcpProtocolHandler, createDirectToolExecutor } from "./mcp-http.mjs";
+import { createMcpHttpHandler, createMcpProtocolHandler, createDirectToolExecutor, extractMcpToken } from "./mcp-http.mjs";
 
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 const CORS = {
@@ -764,7 +764,7 @@ const requestHandler = createMcpHttpHandler({
   text,
   cors: CORS,
   authenticate: async (_req, url) => {
-    const key = url.searchParams.get("key") || url.searchParams.get("token") || _req.headers.get("x-api-key") || (_req.headers.get("authorization") || "").replace(/^Bearer\\s+/i, "");
+    const key = extractMcpToken(_req, url);
     if (key && key.length >= 32) {
       const r = await db.from("mcp_tokens").select("id,user_id,expires_at,last_used_at").eq("token_hash", await sha256(key)).maybeSingle();
       if (r.data) {
