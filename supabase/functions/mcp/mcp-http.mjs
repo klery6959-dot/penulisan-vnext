@@ -1,0 +1,165 @@
+import { toolAccessError } from "./security-guards.mjs";
+
+/**
+ * Builds the MCP JSON-RPC message handler. This is the same protocol path used
+ * by the production HTTP endpoint and is dependency-injected for integration tests.
+ */
+export function createMcpProtocolHandler({ tools, logUse, instructions, accessError = toolAccessError }) {
+  return async function handle(message, uid, tokenId) {
+    if (!message || message.id === undefined || message.id === null) return null;
+    const ok = (result) => ({ jsonrpc: "2.0", id: message.id, result });
+    switch (message.method) {
+      case "initialize":
+        return ok({
+          protocolVersion: message.params?.protocolVersion || "2025-03-26",
+          capabilities: { tools: {} },
+          serverInfo: { name: "penulisan", version: "4.1.0" },
+          instructions,
+        });
+      case "ping":
+        return ok({});
+      case "tools/list":
+        return ok({
+          tools: tools.map((tool) => ({
+            name: tool.name,
+            description: tool.description,
+            inputSchema: {
+              type: "object",
+              properties: {
+                ...tool.props,
+                ...(tool.destructive ? {
+                  confirm: {
+                    type: "boolean",
+                    description: "Required: true only after the user explicitly confirms this destructive action.",
+                  },
+                } : {}),
+              },
+              required: tool.req,
+            },
+            annotations: {
+              readOnlyHint: !!tool.ro,
+              destructiveHint: !!tool.destructive,
+            },
+          })),
+        });
+      case "tools/call": {
+        const tool = tools.find((item) => item.name === message.params?.name);
+        if (!tool) {
+          return { jsonrpc: "2.0", id: message.id, error: { code: -32602, message: "Tool tidak wujud" } };
+        }
+        const suppliedArgs = message.params?.arguments || {};
+        const confirmed = suppliedArgs.confirm === true;
+        const args = { ...suppliedArgs };
+        delete args.confirm;
+        const denied = accessError(tool, "mcp", confirmed);
+        if (denied) {
+          return { jsonrpc: "2.0", id: message.id, error: { code: -32002, message: denied } };
+        }
+        try {
+          const result = await tool.fn(args, uid);
+          await logUse(uid, tokenId, tool, args, true);
+          return ok({ content: [{ type: "text", text: JSON.stringify(result, null, 2) }] });
+        } catch (error) {
+          await logUse(uid, tokenId, tool, args, false, error?.message);
+          return ok({
+            content: [{ type: "text", text: "Ralat: " + (error?.message || String(error)) }],
+            isError: true,
+          });
+        }
+      }
+      default:
+        return { jsonrpc: "2.0", id: message.id, error: { code: -32601, message: "Method not found" } };
+    }
+  };
+}
+
+/** Builds the direct JSON endpoint executor, including server-side policy checks. */
+export function createDirectToolExecutor({ tools, logUse, json, accessError = toolAccessError }) {
+  return async function direct(name, args, uid, confirmed, tokenId) {
+    const tool = tools.find((item) => item.name === name);
+    if (!tool) {
+      return json({
+        ok: false,
+        error: "Tindakan tidak wujud: " + name,
+        tindakan: tools.map((item) => item.name),
+      }, 404);
+    }
+    const denied = accessError(tool, "post", confirmed);
+    if (denied) {
+      return json({
+        ok: false,
+        needs_confirmation: !!tool.destructive && !confirmed,
+        error: denied,
+      }, tool.destructive && !confirmed ? 409 : 405);
+    }
+    try {
+      const result = await tool.fn(args || {}, uid);
+      await logUse(uid, tokenId, tool, args, true);
+      return json({ ok: true, result });
+    } catch (error) {
+      await logUse(uid, tokenId, tool, args, false, error?.message);
+      return json({ ok: false, error: error?.message || String(error) }, 400);
+    }
+  };
+}
+
+/**
+ * Production HTTP router. Authentication remains injected so production can
+ * use the hashed Supabase token lookup while tests exercise the real routing.
+ */
+export function createMcpHttpHandler({
+  authenticate,
+  tools,
+  handle,
+  direct,
+  manual,
+  coerce,
+  json,
+  text,
+  cors,
+}) {
+  return async function mcpHttpHandler(request) {
+    if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
+    if (request.method !== "POST" && request.method !== "GET") {
+      return new Response("Penulisan MCP server. Gunakan POST atau GET.", { status: 405, headers: cors });
+    }
+
+    const url = new URL(request.url);
+    const auth = await authenticate(request, url);
+    if (auth instanceof Response) return auth;
+    if (!auth?.uid) {
+      return json({ jsonrpc: "2.0", id: null, error: { code: -32001, message: "Token tidak sah atau telah dibatalkan" } }, 401);
+    }
+    const { uid, tid } = auth;
+
+    if (request.method === "GET") {
+      const name = url.searchParams.get("do");
+      if (!name) return text(manual(`${url.origin}${url.pathname}?key=KUNCI_ANDA`));
+      const tool = tools.find((item) => item.name === name);
+      if (tool && !tool.ro) {
+        return json({
+          ok: false,
+          error: "GET hanya dibenarkan untuk tindakan baca sahaja. Gunakan POST untuk semua perubahan.",
+        }, 405);
+      }
+      return direct(name, tool ? coerce(tool, url.searchParams) : {}, uid, false, tid);
+    }
+
+    let body;
+    try {
+      body = await request.json();
+    } catch {
+      return json({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error" } }, 400);
+    }
+
+    if (body && !Array.isArray(body) && typeof body.tool === "string" && body.jsonrpc === undefined) {
+      return direct(body.tool, body.args, uid, body.confirm === true || body.confirm === "yes", tid);
+    }
+    if (Array.isArray(body)) {
+      const results = (await Promise.all(body.map((message) => handle(message, uid, tid))).then((items) => items.filter(Boolean)));
+      return results.length ? json(results) : new Response(null, { status: 202, headers: cors });
+    }
+    const result = await handle(body, uid, tid);
+    return result ? json(result) : new Response(null, { status: 202, headers: cors });
+  };
+}
