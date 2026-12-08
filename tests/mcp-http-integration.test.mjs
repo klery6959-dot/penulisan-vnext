@@ -144,9 +144,11 @@ test("JSON-RPC tools/call rejects destructive call without confirmation", async 
   }));
   assert.equal(response.status, 200);
   const body = await response.json();
-  assert.equal(body.error.code, -32002);
-  assert.match(body.error.message, /Pengesahan eksplisit diperlukan/);
+  assert.equal(body.id, 11);
+  assert.equal(body.result.isError, true);
+  assert.match(body.result.content[0].text, /Pengesahan eksplisit diperlukan/);
   assert.equal(calls.length, 0);
+  assert.ok(logEntries.some((entry) => entry[2].name === "delete_document" && entry[4] === false));
 });
 
 test("JSON-RPC tools/call accepts explicit confirmation and strips it before tool execution", async () => {
