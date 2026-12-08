@@ -131,6 +131,41 @@ test("destructive MCP calls still require a boolean confirm field", async () => 
   assert.equal(calls, 1);
 });
 
+test("replace_in_document rejects a missing replacement string", async () => {
+  let calls = 0;
+  const tool = {
+    name: "replace_in_document",
+    props: { document_id: { type: "string" }, find: { type: "string" }, replace: { type: "string" } },
+    req: ["document_id", "find", "replace"],
+    fn: async () => { calls++; return {}; },
+  };
+  const result = await protocol(tool)({
+    id: 8, method: "tools/call",
+    params: { name: "replace_in_document", arguments: { document_id: "doc-1", find: "old" } },
+  }, "user-1", null);
+  assert.equal(result.error.code, -32602);
+  assert.match(result.error.message, /replace wajib diisi/);
+  assert.equal(calls, 0);
+});
+
+test("purge rejects null older_than_days instead of coercing it to zero", async () => {
+  let calls = 0;
+  const tool = {
+    name: "purge",
+    destructive: true,
+    props: { trash_id: { type: "string" }, older_than_days: { type: "number" } },
+    req: [],
+    fn: async () => { calls++; return {}; },
+  };
+  const result = await protocol(tool)({
+    id: 9, method: "tools/call",
+    params: { name: "purge", arguments: { older_than_days: null, confirm: true } },
+  }, "user-1", null);
+  assert.equal(result.error.code, -32602);
+  assert.match(result.error.message, /older_than_days mesti number/);
+  assert.equal(calls, 0);
+});
+
 test("direct JSON endpoint rejects missing required args before tool execution", async () => {
   let calls = 0;
   const tool = sampleTool({ fn: async () => { calls++; return { saved: true }; } });
