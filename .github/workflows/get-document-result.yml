@@ -7,6 +7,7 @@ on:
       - "tests/get-document-result.test.mjs"
       - "tests/mcp-security-guards.test.mjs"
       - "tests/mcp-http-integration.test.mjs"
+      - "tests/mcp-tool-registry-compat.test.mjs"
       - ".github/workflows/get-document-result.yml"
   pull_request:
     paths:
@@ -14,6 +15,7 @@ on:
       - "tests/get-document-result.test.mjs"
       - "tests/mcp-security-guards.test.mjs"
       - "tests/mcp-http-integration.test.mjs"
+      - "tests/mcp-tool-registry-compat.test.mjs"
       - ".github/workflows/get-document-result.yml"
 
 jobs:
