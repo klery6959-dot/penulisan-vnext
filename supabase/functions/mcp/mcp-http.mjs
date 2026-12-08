@@ -3,7 +3,7 @@ import { toolAccessError } from "./security-guards.mjs";
 /** Preserve all supported authentication transports, including standard Bearer headers. */
 export function extractMcpToken(request, url = new URL(request.url)) {
   return url.searchParams.get("key") || url.searchParams.get("token") || request.headers.get("x-api-key") ||
-    (request.headers.get("authorization") || "").replace(/^Bearer\\s+/i, "");
+    (request.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
 }
 
 /**
