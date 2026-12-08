@@ -841,7 +841,7 @@ function docSnapListMarkup(rows){
 }
 function docSnapRender(rows){
   var d=DSNAP.documentId&&cur&&cur.id===DSNAP.projectId?cur.d.filter(function(x){return x.id===DSNAP.documentId})[0]:null;
-  var create=DSNAP.documentId?'<button class="snap-primary" data-dsnap-create '+(DSNAP.busy||!navigator.onLine?'disabled':'')+'>'+(DSNAP.busy?'Sedang memproses…':!navigator.onLine?'Perlu sambungan internet':'＋ Cipta Snapshot Dokumen')+'</button>':'';
+  var create=d?'<button class="snap-primary" data-dsnap-create '+(DSNAP.busy||!navigator.onLine?'disabled':'')+'>'+(DSNAP.busy?'Sedang memproses…':!navigator.onLine?'Perlu sambungan internet':'＋ Cipta Snapshot Dokumen')+'</button>':'';
   var status=DSNAP.message?'<div class="snap-check"><strong>'+(DSNAP.error?'Perlu perhatian':'Status penyegerakan')+'</strong><p class="'+(DSNAP.error?'snap-error':'')+'">'+esc(DSNAP.message)+'</p></div>':'';
   var note=d?'Snapshot menyimpan kandungan Markdown dan metadata dokumen ini sahaja. Dokumen asal tidak diubah.':DSNAP.documentId?'Dokumen asal tidak tersedia dalam senarai semasa. Snapshot sedia ada masih boleh disahkan.':'Senarai snapshot semua dokumen. Snapshot kekal tersedia walaupun dokumen atau cerita asal dipadam.';
   var sh=$("sh");sh.className='snapshot';
