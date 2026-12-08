@@ -61,5 +61,5 @@ The Project Snapshot sheet adds a **Sahkan integriti** action for completed snap
 - The app now exposes **Document Snapshot** from a document row's options and **Semua snapshot dokumen** from the main menu.
 - The Penulisan MCP Edge Function is deployed as version 7 and exposes six snapshot tools: create/list/verify for project and individual document snapshots.
 - MCP snapshot wrappers accept the owner identity only from the validated hashed MCP token; callers cannot supply another user's identity as a tool argument.
-- The latest Netlify Deploy Preview is ready at commit \`98cc6112ab66224c538cb227e0c3f64d4f0b8950\` (deploy \`6b175890993e5560fcc5f74b\`).
+- A Netlify Deploy Preview passed for commit \`98cc6112ab66224c538cb227e0c3f64d4f0b8950\` (deploy \`6b175890993e5560fcc5f74b\`); a subsequent UI-only fix was pushed and its fresh preview is tracked in PR #3.
 - Browser/runtime interaction is still unverified because the preview host is inaccessible from the current inspection environment. Static inline-JavaScript syntax checks passed.
