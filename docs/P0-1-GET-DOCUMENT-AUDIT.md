@@ -140,3 +140,15 @@ Compare each result with `list_documents` metadata and the corresponding `export
 ## 7. Current conclusion
 
 The issue is reproducible. The source record exists and its Markdown is retrievable through export. The most likely defect is a top-level `content` field collision between the application result and MCP's protocol result shape. A narrow response-shape patch and three regression tests have been prepared. Production remains unchanged until the patch is reviewed and the live connector can be tested.
+
+
+## 8. CI verification addendum — 8 December 2026
+
+- GitHub Actions workflow: `get-document-result-contract`
+- Run ID: `47968085548`
+- Commit: `e24df986d47f9476169dcc377e4b51f0a670f269`
+- Job `regression`: completed successfully.
+- Step `Run get_document result-shape regression tests`: completed successfully.
+- Conclusion: **CI PASS**.
+
+This verifies the response-shape unit/contract tests on GitHub Actions. It does not yet verify the live P.vnext connector after deployment. Production Edge Function remains version 7 and unchanged.
