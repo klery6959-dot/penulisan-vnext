@@ -31,8 +31,7 @@ test("Markdown image alt URL cannot inject an autolink into the img tag", () => 
 
 test("Markdown image alt quotes stay escaped as attribute data", () => {
   const rendered = markdownInline()('![x" onerror="alert(1)](data:image/png;base64,AAAA)');
-  assert.match(rendered, /<img alt="x&quot; onerror=&quot;alert\(1\)" src=/);
-  assert.doesNotMatch(rendered, /<img[^>]*\sonerror=/);
+  assert.equal(rendered, '<img alt="x&quot; onerror=&quot;alert(1)" src="data:image/png;base64,AAAA" style="max-width:100%">');
 });
 
 test("Only base64 raster data images are rendered", () => {
