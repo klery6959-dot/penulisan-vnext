@@ -1,6 +1,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { buildDocumentReadResult } from "./document-result.mjs";
 import { createMcpHttpHandler, createMcpProtocolHandler, createDirectToolExecutor, extractMcpToken, coerceToolQuery } from "./mcp-http.mjs";
+import { authenticateOAuthBearer } from "./mcp-auth.mjs";
 
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 const CORS = {
@@ -752,23 +753,44 @@ const requestHandler = createMcpHttpHandler({
   json,
   text,
   cors: CORS,
-  authenticate: async (_req: Request, url: URL) => {
+  authenticate: async (_req: Request, _url: URL) => {
     const key = extractMcpToken(_req);
+    const baseUrl = Deno.env.get("SUPABASE_URL")!.replace(/\/$/, "");
+    const resourceMetadataUrl = baseUrl + "/functions/v1/mcp-oauth-metadata";
+    const unauthorized = (message: string) => new Response(JSON.stringify({
+      jsonrpc: "2.0", id: null, error: { code: -32001, message },
+    }), {
+      status: 401,
+      headers: {
+        ...CORS,
+        "Content-Type": "application/json",
+        "WWW-Authenticate": 'Bearer resource_metadata="' + resourceMetadataUrl + '"',
+      },
+    });
+
+    // Legacy static MCP tokens remain supported during the OAuth transition.
     if (key && key.length >= 32) {
-      const r = await db.from("mcp_tokens").select("id,user_id,expires_at,last_used_at").eq("token_hash", await sha256(key)).maybeSingle();
+      const r = await db.from("mcp_tokens").select("id,user_id,expires_at,last_used_at")
+        .eq("token_hash", await sha256(key)).maybeSingle();
       if (r.data) {
         if (r.data.expires_at && Date.parse(r.data.expires_at) < Date.now()) {
-          return json({ jsonrpc: "2.0", id: null, error: { code: -32001, message: "Token telah tamat tempoh. Cipta token baharu dalam app." } }, 401);
+          return unauthorized("Token MCP lama telah tamat tempoh. Cipta token baharu dalam app atau sambung melalui OAuth.");
         }
         const uid = r.data.user_id, tid = r.data.id;
         if (!r.data.last_used_at || Date.now() - Date.parse(r.data.last_used_at) > 600000) {
           await db.from("mcp_tokens").update({ last_used_at: now() }).eq("id", tid);
-          await db.from("mcp_log").delete().eq("user_id", uid).lt("created_at", new Date(Date.now() - 90 * 86400000).toISOString());
+          await db.from("mcp_log").delete().eq("user_id", uid)
+            .lt("created_at", new Date(Date.now() - 90 * 86400000).toISOString());
         }
         return { uid, tid };
       }
     }
-    return json({ jsonrpc: "2.0", id: null, error: { code: -32001, message: "Token tidak sah atau telah dibatalkan" } }, 401);
+
+    // Supabase Auth verifies the JWT signature and expiry before claims are trusted.
+    const oauthAuth = await authenticateOAuthBearer({ request: _req, db, baseUrl });
+    if (oauthAuth) return oauthAuth;
+
+    return unauthorized("Token tidak sah, tamat tempoh, atau bukan token OAuth untuk projek ini.");
   },
 });
 
