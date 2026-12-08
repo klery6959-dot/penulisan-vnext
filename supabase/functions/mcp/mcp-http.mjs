@@ -3,8 +3,10 @@ import { toolAccessError } from "./security-guards.mjs";
 /** Preserve all supported authentication transports, including standard Bearer headers. */
 export function extractMcpToken(request) {
   // Credentials in URLs are rejected by the HTTP router; only headers are trusted.
-  return request.headers.get("x-api-key") ||
-    (request.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
+  const apiKey = request.headers.get("x-api-key");
+  if (apiKey) return apiKey;
+  const bearer = (request.headers.get("authorization") || "").match(/^Bearer\s+(.+)$/i);
+  return bearer ? bearer[1] : null;
 }
 
 /** Preserve the legacy direct-GET query coercion rules for scalar and comma-list arguments. */
